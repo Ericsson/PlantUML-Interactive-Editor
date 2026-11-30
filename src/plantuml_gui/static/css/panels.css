@@ -25,6 +25,12 @@ Copyright (c) 2026 Ericsson
     position: relative;
 }
 
+.dropdown-menu .dropdown-divider {
+    margin: 4px 0;
+    border: 0;
+    border-top: 1px solid var(--border-color);
+}
+
 .dropdown-menu .dropdown-submenu {
     display: none;
     position: absolute;

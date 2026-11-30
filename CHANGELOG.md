@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### External
 
+- The **New** menu now has **Activity Diagram** and **Sequence Diagram** entries that start a minimal diagram of that type, so the matching menus are available from the start.
 - Updated the sequence-diagram demo
 - Fixed adding a sequence-diagram message or note below the last message of a group: it was placed after the group instead of inside it. Clicking inside a group's box now always adds inside the group (and in the branch you clicked, around `else` lines), and clicking above a group adds before it.
 - Redesigned the Help (`?`) modal. It now opens on a Getting started tab that walks through building an activity diagram and a sequence diagram, each with an animation and numbered steps beside it. The usage tips moved to a Mouse & keyboard tab, grouped by editing, moving around, code and diagram, and sharing. The documentation links and support contacts moved to a Docs & support tab, which also links to the list of supported features.

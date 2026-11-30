@@ -196,10 +196,28 @@ def test_new_dropdown_items(app_url, page):
     """Dropdown has the correct items."""
     page.locator(".global-bar .dropdown-toggle").click()
     items = page.locator(".global-bar .dropdown-menu .dropdown-item")
-    assert items.count() == 3
+    assert items.count() == 5
     assert items.nth(0).inner_text() == "Empty"
-    assert items.nth(1).inner_text() == "Activity Demo"
-    assert items.nth(2).inner_text() == "Sequence Demo"
+    assert items.nth(1).inner_text() == "Activity Diagram"
+    assert items.nth(2).inner_text() == "Sequence Diagram"
+    assert items.nth(3).inner_text() == "Activity Demo"
+    assert items.nth(4).inner_text() == "Sequence Demo"
+
+
+def test_new_activity_diagram_starts_activity_context(app_url, page):
+    """New > Activity Diagram loads an activity starter and the activity context."""
+    page.locator(".global-bar .dropdown-toggle").click()
+    page.locator("#new-activity").click()
+    page.wait_for_function("() => currentDiagramType === 'activity'")
+    assert "start" in page.evaluate("() => editor.session.getValue()")
+
+
+def test_new_sequence_diagram_starts_sequence_context(app_url, page):
+    """New > Sequence Diagram loads a sequence starter and the sequence context."""
+    page.locator(".global-bar .dropdown-toggle").click()
+    page.locator("#new-sequence").click()
+    page.wait_for_function("() => currentDiagramType === 'sequence'")
+    assert "participant" in page.evaluate("() => editor.session.getValue()")
 
 
 def test_new_dropdown_demo_loads(app_url, page):
