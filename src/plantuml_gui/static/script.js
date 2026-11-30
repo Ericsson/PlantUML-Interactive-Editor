@@ -217,6 +217,13 @@ window.onunhandledrejection = function(event) {
     event.preventDefault(); // Prevent default browser behavior
 };
 
+// Replaces the diagram with a minimal starter, so the matching toolbar and
+// context menus are available from the first render.
+function setStarter(starterPuml) {
+    resetPage();
+    setPuml(starterPuml)
+}
+
 function setDemo() {
     resetPage();
     puml = `@startuml
@@ -332,9 +339,15 @@ function buttonEventListeners() {
     });
 
     document.getElementById('clear').addEventListener('click', function() {
-        puml = "@startuml\n' Add your PlantUML code here\n@enduml"
-        resetPage();
-        setPuml(puml)
+        setStarter("@startuml\n' Add your PlantUML code here\n@enduml")
+    });
+
+    document.getElementById('new-activity').addEventListener('click', function() {
+        setStarter("@startuml\nstart\nstop\n@enduml")
+    });
+
+    document.getElementById('new-sequence').addEventListener('click', function() {
+        setStarter("@startuml\nparticipant Participant1\nparticipant Participant2\n@enduml")
     });
 
     document.getElementById('sequence').addEventListener('click', function() {
