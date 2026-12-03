@@ -7,9 +7,9 @@ PlantUML Interactive Editor is structured in five layers.
 All paths are relative to `src/plantuml_gui/`.
 
 - `__main__.py` — Imports `app` from `app.py` and calls `app.run(debug=True)`. Run with `python -m plantuml_gui`.
-- `serve.py` — Sidecar entry point for the VS Code extension: runs the same app on an ephemeral port, optionally behind a shared token, and adds the `/health` and `/webview` routes. See `docs/extension.md`.
+- `serve.py` — Sidecar entry point for the VS Code extension: runs the same app on an ephemeral port, optionally behind a shared token, and adds the `/health` and `/webview` routes. See `docs/extension/sidecar.md`.
 - `app.py` — Creates the Flask app and registers three Blueprints; it defines no routes itself.
-- `shared/routes.py` (`shared_bp`), `activity/routes.py` (`activity_bp`), `sequence/routes.py` (`sequence_bp`) — The routes. All are POST except `/` and `/changelog`; see `docs/routes.md` for the full list. Each route extracts JSON fields from the request, calls the appropriate element module function, and returns the result (usually modified puml text).
+- `shared/routes.py` (`shared_bp`), `activity/routes.py` (`activity_bp`), `sequence/routes.py` (`sequence_bp`) — The routes. All are POST except `/` and `/changelog`; see `routes.md` for the full list. Each route extracts JSON fields from the request, calls the appropriate element module function, and returns the result (usually modified puml text).
 
 The Flask app is stateless. There is no database or session storage. Diagram state lives entirely in the URL (encoded puml text).
 
@@ -82,7 +82,7 @@ Shared modules (`shared/`):
 - `static/sequence-activation.js` — Activation-bar interaction (ghost bar, two-click).
 - `static/sequence-group.js` — Group-block interaction (ghost box, two-click, modal) and the add-else gesture.
 - `static/sequence-box.js` — Participant-box interaction (horizontal ghost box, two-click add; edit and delete via the lifeline context menu).
-- `static/vscode/` — `fetchShim.js`, `editorShim.js`, `webviewInit.js`, `webview.css`: loaded only in the VS Code webview, where they replace the relative `fetch()` URLs and the Ace editor. See `docs/extension.md`.
+- `static/vscode/` — `fetchShim.js`, `editorShim.js`, `webviewInit.js`, `webview.css`: loaded only in the VS Code webview, where they replace the relative `fetch()` URLs and the Ace editor. See `docs/extension/webview.md`.
 
 ## Summary
 
