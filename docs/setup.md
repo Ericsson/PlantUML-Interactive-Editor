@@ -37,7 +37,7 @@ For production:
 pip install .
 ```
 
-For development (includes pytest, ruff, mypy, pre-commit, coverage):
+For development (includes pytest, pytest-playwright, ruff, mypy, pre-commit, coverage):
 
 ```
 uv sync
@@ -51,7 +51,7 @@ Create a `.env` file in the project root (see `.env.example`):
 PLANTUML_JAR="/path/to/plantuml.jar"
 ```
 
-The `PLANTUML_JAR` variable must point to your local PlantUML JAR file. This is loaded by `python-dotenv` at import time in `render.py`.
+The `PLANTUML_JAR` variable must point to your local PlantUML JAR file. This is loaded by `python-dotenv` at import time in `shared/render.py`.
 
 ## Running the App
 
@@ -61,9 +61,9 @@ python -m plantuml_gui
 
 This starts Flask in debug mode on the default port (5000). Open `http://localhost:5000` in a browser.
 
-## How render.py Invokes the PlantUML JAR
+## How shared/render.py Invokes the PlantUML JAR
 
-`render.py` runs the JAR via subprocess:
+`shared/render.py` runs the JAR via subprocess:
 
 ```
 java -DPLANTUML_LIMIT_SIZE=16384 -jar $PLANTUML_JAR -pipe -tsvg
@@ -81,7 +81,7 @@ The puml text is passed as stdin bytes. The SVG/PNG output is read from stdout.
 uv run pre-commit install -t pre-commit -t pre-push
 ```
 
-Hooks run ruff (linting/formatting) and mypy (type checking).
+Hooks run ruff, mypy, js-beautify (`script.js`), basic whitespace/YAML checks, and two version-consistency checks (see `.pre-commit-config.yaml`).
 
 ## Running Tests
 
@@ -97,10 +97,12 @@ Python tests (with coverage):
 uv run python -m pytest --cov --cov-report=html
 ```
 
-JavaScript tests (Jasmine):
+JavaScript tests (Playwright):
 
-1. Run `uv run python -m http.server` from the project root
-2. Open `tests/js/SpecRunner.html` in a browser
+```
+uv run playwright install chromium
+uv run pytest tests/e2e/
+```
 
 ## Git Branch Convention
 
