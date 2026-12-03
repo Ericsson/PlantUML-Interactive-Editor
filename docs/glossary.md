@@ -1,8 +1,8 @@
 # Glossary
 
-**Activity diagram** — A type of PlantUML diagram showing control flow with activities (actions), decisions, forks, and loops. The primary diagram type supported by this editor.
+**Activity diagram** — A type of PlantUML diagram showing control flow with activities (actions), decisions, forks, and loops. One of the two diagram types the editor supports interactively.
 
-**Sequence diagram** — A type of PlantUML diagram showing message exchanges between participants over time. Partially supported (add/edit/delete participants and messages).
+**Sequence diagram** — A type of PlantUML diagram showing message exchanges between participants over time. The other supported type; see `FEATURES.md`.
 
 **Lifeline** — The vertical dashed line extending below a participant in a sequence diagram, representing the participant's existence over time.
 
@@ -16,11 +16,11 @@
 
 **puml text** — The raw PlantUML source code that defines a diagram. Starts with `@startuml` and ends with `@enduml`. This is what the user edits in the Ace editor and what the backend manipulates.
 
-**Element module** — A Python module in `src/plantuml_gui/` responsible for one type of diagram element (e.g., `activity.py`, `ellipse.py`, `title.py`). Each follows the shared pattern of parsing SVG, locating the clicked element, and manipulating puml lines.
+**Element module** — A Python module in `src/plantuml_gui/activity/`, `sequence/` or `shared/` responsible for one type of diagram element (e.g., `activity/activity.py`, `activity/ellipse.py`, `shared/title.py`). Each follows the shared pattern of parsing SVG, locating the clicked element, and manipulating puml lines.
 
-**SvgChunk** — A data class pairing one SVG shape (rect, polygon, or ellipse) with its associated text labels. Element modules build lists of SvgChunks to map between SVG positions and puml line positions.
+**SvgChunk** — A data class pairing one SVG shape (rect, polygon, or ellipse) with its associated text labels. Element modules build lists of SvgChunks to map between SVG positions and puml line positions (activity modules only; sequence modules match by SVG geometry).
 
-**TreeNode** — Abstract base class for representing nested puml structures (if/else, repeat, switch) as a tree. Used by `if_statements.py` to navigate and index nested blocks correctly.
+**TreeNode** — Abstract base class for representing nested puml structures (if/else, repeat, switch) as a tree. Used by `activity/if_statements.py` to navigate and index nested blocks correctly.
 
 **RectElement** — Data class representing a clicked SVG rectangle. Used for activity boxes and fork bars. Identified by x/y coordinates.
 
@@ -36,7 +36,7 @@
 
 **PlantUML JAR** — The Java executable that converts PlantUML text into SVG or PNG images. Required external dependency, path configured via the `PLANTUML_JAR` environment variable.
 
-**Blueprint** — A Flask concept for grouping related routes. This project uses a single Blueprint named `plantuml_gui` registered on the Flask app, containing all routes.
+**Blueprint** — A Flask concept for grouping related routes. This project has three, registered in `app.py`: `shared_bp` (`shared/routes.py`), `activity_bp` (`activity/routes.py`) and `sequence_bp` (`sequence/routes.py`).
 
 **PyQuery** — A Python library (jQuery-like API for XML/HTML) used to parse SVG output and extract element attributes. The primary tool for SVG manipulation in element modules.
 

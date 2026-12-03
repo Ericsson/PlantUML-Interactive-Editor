@@ -56,7 +56,7 @@ Check the internal setup guide for where to get the `.vsix`, or build it yoursel
 | `plantumlInteractive.pythonPath` | `PLANTUML_GUI_PYTHON` | Absolute path to an interpreter that has `plantuml-gui` installed. Optional; the extension installs one for itself. |
 | `plantumlInteractive.plantumlJar` | `PLANTUML_JAR` | Absolute path to `plantuml.jar`. Optional if one of the fallbacks below applies. |
 
-Both settings can be overridden by their environment variable. `PLANTUML_JAR`
+Both settings fall back to their environment variable when left empty. `PLANTUML_JAR`
 is the same variable the web app reads, so a repository `.env` already
 configures the extension. The VS Code setting takes precedence over the
 environment variable; if you do set one and the path is wrong, you get an
@@ -81,8 +81,9 @@ Diagram** from the Command Palette.
 
 The panel then shows whichever PlantUML file you are in — the last one you
 opened or switched to — so the command is needed once per window, and the tab
-names the file on show. A `.txt` counts when it starts with a `@startuml` block;
-a file that is not a diagram leaves the panel as it was.
+names the file on show. A plain-text file (such as a `.txt`) counts when a line
+starting with `@start…` (`@startuml` or any other flavour) appears in its first
+200 lines; a file that is not a diagram leaves the panel as it was.
 
 ### Diagrams in Markdown
 

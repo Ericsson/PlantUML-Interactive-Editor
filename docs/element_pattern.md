@@ -1,6 +1,6 @@
 # Element Pattern
 
-All element modules in `src/plantuml_gui/` follow the same general pattern for handling user interactions with diagram elements. This document describes that pattern and walks through two concrete examples.
+The element modules follow the same general pattern for handling user interactions with diagram elements. This document describes that pattern and walks through two concrete examples.
 
 ## The Shared Pattern
 
@@ -14,7 +14,7 @@ All element modules in `src/plantuml_gui/` follow the same general pattern for h
 
 5. **Return modified puml** — Join the lines back with `"\n"` and return as plain text.
 
-## Walkthrough: `title.py`
+## Walkthrough: `shared/title.py`
 
 Title is the simplest module because there is at most one title block, so no SVG parsing or counting is needed.
 
@@ -38,7 +38,7 @@ def add_title(puml):
 
 No SVG parsing is needed because the title is identified purely by its puml keywords.
 
-## Walkthrough: `ellipse.py`
+## Walkthrough: `activity/ellipse.py`
 
 Ellipse demonstrates the full SVG-counting pattern for start/stop/end markers.
 
@@ -59,7 +59,7 @@ def svgtochunklistellipse(svg):
 
 **Step 2 — Locate clicked element:**
 
-Uses the shared `index_of_clicked_element()` from `util.py` which iterates chunks comparing `.object == clickedelement` and returns the 1-based count.
+Uses the shared `index_of_clicked_element()` from `activity/util.py` which iterates chunks comparing `.object == clickedelement` and returns the 1-based count.
 
 **Step 3 — Map to puml line:**
 
@@ -88,10 +88,10 @@ def delete_ellipse_element(puml, svgchunklist, clickedelement):
 
 The same pattern applies to:
 
-- `activity.py` — Counts `<rect>` elements with specific height/style attributes
-- `if_statements.py` — Counts `<polygon>` elements, skipping merge polygons (detected via `is_merge()`)
-- `connector.py` — Counts small `<ellipse>` elements that have an associated text character
-- `fork.py` — Counts `<rect>` elements that represent fork/join bars (height <= 6)
-- `whilepoly.py` — Reuses the polygon chunk list, distinguishes while polygons via the `checkifwhile()` utility
-- `note.py`, `group.py`, `arrow.py` — Use different SVG element matching but follow the same locate-then-manipulate pattern
-- `participant.py` (sequence) — Counts `<rect>` elements deduplicated by center-x (each participant has top and bottom rects with the same cx)
+- `activity/activity.py` — Counts `<rect>` elements with specific height/style attributes
+- `activity/if_statements.py` — Counts `<polygon>` elements, skipping merge polygons (detected via `is_merge()`)
+- `activity/connector.py` — Counts small `<ellipse>` elements that have an associated text character
+- `activity/fork.py` — Counts `<rect>` elements that represent fork/join bars (height <= 6)
+- `activity/whilepoly.py` — Reuses the polygon chunk list, distinguishes while polygons via the `checkifwhile()` utility
+- `activity/note.py`, `activity/group.py`, `activity/arrow.py` — Use different SVG element matching but follow the same locate-then-manipulate pattern
+- `sequence/participant.py` — Counts `<rect>` elements deduplicated by center-x (each participant has top and bottom rects with the same cx)

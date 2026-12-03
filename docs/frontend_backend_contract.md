@@ -57,16 +57,16 @@ Used by: deleteActivity, detachActivity, breakActivity, checkBackward, addNoteAc
 - forkToggle2: adds `line` (int)
 - deleteFork2: adds `line` (int)
 
-## sequence.js Requests
+## Sequence diagram requests (sequence-*.js)
 
-`sequence.js` handles sequence diagram interactions:
+The sequence diagram interactions live in the `sequence-*.js` files:
 
 - **addParticipant:** `{plantuml, svg, svgelement, direction}` — direction is 'left' or 'right'; returns `{"plantuml": updated_puml}`
 - **getParticipantName:** `{plantuml, svg, svgelement}`; returns `{"name": participant_name}`
 - **editParticipantName:** `{plantuml, svg, name, svgelement}`; returns `{"plantuml": updated_puml}` — `name` is the new *displayed* name. An aliased declaration (`participant "Old" as ON`) has only its displayed name replaced; an unaliased one has its declaration and every reference updated; and a name that cannot be a bare reference token (whitespace, `#`, `,` or `:`) makes the participant gain a generated PascalCase alias (`participant "Space Room" as SpaceRoom`) that the references switch to. A participant introduced implicitly by a message gets a declaration line inserted at its first use. Only reference positions are rewritten, so message text and note bodies mentioning the old name are preserved
 - **deleteParticipant:** `{plantuml, svg, svgelement}`; returns `{"plantuml": updated_puml}`
 - **addMessage:** `{plantuml, svg, message, svgelement, firstcoordinates, secondcoordinates, arrowtype, color}` — `color` is the modal's palette value (`"none"` for uncolored) and colors the arrow and text as in editMessageText; coordinates are `[x, y]` arrays; y-coordinate determines insertion position between existing messages; returns `{"plantuml": updated_puml}`
-- **getSequencePositions:** `{plantuml, svg}`; returns `{"participants": [{name, cx, yTop, yBottom, index}, ...], "messages": [{cy, index, text}, ...], "notes": [{cy, index}, ...], "groups": [{headerIndex, endIndex, elseSlots}, ...], "boxes": [{headerIndex, endIndex}, ...]}` — called once per render; bundles every sequence element type's position table into one response so a render costs a single round-trip. Fetched into `participantLifelines`, `messagePositions`, `notePositions`, `groupPositions`, `boxPositions`. Powers hover detection/highlighting, the ghost arrow, and the activation/group snapping gestures
+- **getSequencePositions:** `{page, plantuml, svg}`; returns `{"participants": [{name, cx, yTop, yBottom, index}, ...], "messages": [{cy, index, text}, ...], "notes": [{cy, index}, ...], "groups": [{headerIndex, endIndex, elseSlots}, ...], "boxes": [{headerIndex, endIndex}, ...], "pageBoundaries": [lineIndex, ...]}` — called once per render; bundles every sequence element type's position table into one response so a render costs a single round-trip. Fetched into `participantLifelines`, `messagePositions`, `notePositions`, `groupPositions`, `boxPositions`. Powers hover detection/highlighting, the ghost arrow, and the activation/group snapping gestures
 - **getMessageText:** `{plantuml, svg, svgelement}`; returns `{"text": message_label, "color": arrow_color}` — fetches current message label (without its `<color>` wrapper) and arrow color (leading `#` stripped, `""` when uncolored) for the edit modal
 - **editMessageText:** `{plantuml, svg, svgelement, text, color?}`; returns `{"plantuml": updated_puml}` — replaces the message label text and colors the whole message (arrow `[#color]` token, text `<color:color>` per line); `color` omitted/`null` leaves any existing color unchanged, `""`/`"none"` removes it
 - **deleteMessage:** `{plantuml, svg, svgelement}`; returns `{"plantuml": updated_puml}` — removes the message line from puml

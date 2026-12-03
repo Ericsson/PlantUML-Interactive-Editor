@@ -8,7 +8,7 @@ The extension does **not** reimplement the editor. It runs the existing Flask ap
 child process (a *sidecar*), loads that app's own frontend into a VS Code webview, and
 swaps out the two things that cannot work unchanged there: the Ace editor (replaced by the
 VS Code document) and the relative `fetch()` URLs (repointed at the sidecar). Everything
-else — the 56 puml-rewriting routes, the context menus, the render pipeline — is the web
+else — the puml-rewriting routes, the context menus, the render pipeline — is the web
 app, running as-is.
 
 ## The four runtimes
@@ -58,8 +58,8 @@ app, running as-is.
 │ serve.py         ephemeral port · /health · /webview · token auth · CORS · jar override      │
 │ templates/       webview.html · app_scripts · diagram_toolbar · activity/sequence_menus      │
 │ static/          every script and stylesheet the page loads, incl. vscode/ shims             │
-│ 79 POST routes   56 rewrite the source   /editText · /addNote · /deleteActivity …            │
-│                  23 query or render      /getText · /getActivityPositions · /render …        │
+│ POST routes      most rewrite the source /editText · /addNote · /deleteActivity …            │
+│                  the rest query/render   /getText · /getActivityPositions · /render …        │
 │ 4 GET routes     / · /changelog  (web app)   ·   /health · /webview  (sidecar only)          │
 │                                                                                              │
 │ stateless about files: every route takes the whole source in and hands it back out           │
@@ -144,7 +144,7 @@ as the full ones:
 
 | | host | webview | sidecar | java |
 | --- | --- | --- | --- | --- |
-| **host** | — | postMessage | spawn, and 2 HTTP GETs | never |
+| **host** | — | postMessage | spawn, and 3 HTTP requests | never |
 | **webview** | postMessage | — | HTTP, continuously | never |
 | **sidecar** | stdout, stderr | HTTP responses | — | subprocess |
 
@@ -172,15 +172,16 @@ naming the setting to fix. A child that dies later is reported too, but differen
 
 ### 2. Host → sidecar: HTTP
 
-Node is not a proxy for the frontend: it makes three requests, two of them once each per
-panel, and every interaction with the diagram goes straight from the webview to the sidecar
-instead. All three carry `X-PlantUML-Token`.
+Node is not a proxy for the frontend: it makes three requests — `/health` once per sidecar
+start, `/webview` once per panel, `/renderPNG` once per PNG saved — and every interaction
+with the diagram goes straight from the webview to the sidecar instead. All three carry
+`X-PlantUML-Token`.
 
 | Request | When | Response | On failure |
 | --- | --- | --- | --- |
 | `GET /health` | Every 100 ms after the port line until it answers or 30 s passes; 2 s per attempt. | `{"status": "ok", "version": "<backend __about__.py version>"}` — `status` is never read, only the fact that something answered; `version` lands in `Sidecar.backendVersion`, see [Version compatibility](#version-compatibility). | Not-ready-yet; the deadline is what gives up. |
 | `GET /webview?…` | Once per panel, 5 s timeout. | `text/html`, assigned verbatim to `panel.webview.html`. | `400` + `{"error": …}` on a bad parameter, `WebviewPageError` otherwise. |
-| `POST /renderPNG` | On `savePng`, 60 s timeout — the render shells out to java. | `image/png` bytes, written to the file the save dialog returns. | Notification; nothing is written. |
+| `POST /renderPNG` | On `savePng`, 60 s timeout — the render shells out to java. Sends `{ plantuml, page }`. | `image/png` bytes of that page, written to the file the save dialog returns. | Notification; nothing is written. |
 
 The third one is the exception that proves the rule. It is the frontend's own route, called
 with the frontend's own envelope, and the webview would be the natural caller — but a webview
@@ -217,7 +218,7 @@ instances do not. Every message carries a `type` discriminator.
 | host → webview | `cursorMoved` | `{ row, column }` | On `onDidChangeTextEditorSelection`, undebounced, zero-based. |
 | webview → host | `applyPuml` | `{ text }` | A diagram operation produced new source. |
 | webview → host | `setHighlight` | `{ rows }`, zero-based line numbers | The shim's marker table changed. |
-| webview → host | `savePng` | `{}` | The toolbar's PNG button was clicked. Carries no source: the host renders from the document. |
+| webview → host | `savePng` | `{ page, pageCount }` | The toolbar's PNG button was clicked. `page` is the 0-based page on screen, for `newpage` diagrams. Carries no source: the host renders from the document. |
 | webview → host | `backendUnreachable` | `{ route, detail }` | A `fetch()` to the sidecar was rejected rather than answered. See [Failure reporting](#failure-reporting). |
 | webview → host | `undo` / `redo` | `{}` | An undo/redo shortcut was pressed outside a text field. See [Host ↔ the document](#6-host--the-document). |
 | webview → host | `ready` | `{}` | The page finished booting. |
@@ -237,7 +238,7 @@ The app's own unmodified traffic — the same calls `index.html` makes. `fetchSh
 exactly two things in flight: a relative URL becomes `base + path`, and every request gets
 the token header.
 
-All 79 POST routes take the same envelope:
+All POST routes take the same envelope:
 
 ```
 POST <base><route>
@@ -259,10 +260,10 @@ does:
 
 | Routes | Content type | Body |
 | --- | --- | --- |
-| `activity/`, 46 of 48 | `text/html`, a bare Flask `str` | The whole new source, or the queried value. Read with `response.text()` — not JSON, and not a diff. |
+| `activity/`, all but two | `text/html`, a bare Flask `str` | The whole new source, or the queried value. Read with `response.text()` — not JSON, and not a diff. |
 | `activity/`: `/getActivityPositions`, `/checkDuplicateArrow` | `application/json` | The blueprint's two exceptions: a row table, and `{"result", "type"}`. |
-| `sequence/`, all 23 | `application/json` | Always an envelope — `{"plantuml": …}` for a rewrite, `{"name": …}` or `{"text", "color"}` or a row table for a query. `/addGroup` and `/addBox` can answer `400` + `{"error": …}`. |
-| `shared/`: `/render`, `/encode`, `/decode`, the four title routes | `text/html` | Bare text; `/render` returns the SVG itself. |
+| `sequence/`, all of them | `application/json` | Always an envelope — `{"plantuml": …}` for a rewrite, `{"name": …}` or `{"text", "color"}` or a row table for a query. `/addGroup`, `/addSeqElse` and `/addBox` can answer `400` + `{"error": …}`. |
+| `shared/`: `/render`, `/encode`, `/decode`, the four title routes | `text/html` | Bare text; `/render` returns the SVG itself, with the page count in `X-PlantUML-Page-Count`. |
 | `shared/`: `/renderPNG` | `image/png` | Bytes, as an attachment. |
 
 That inconsistency is historical rather than a rule being followed: the newer sequence
@@ -277,7 +278,9 @@ Two things sit outside that shape. `GET /static/...` is issued by `<script src>`
 since the page origin is `vscode-webview://<uuid>`, so the browser preflights anything
 carrying JSON or the token header; `install_cors()` answers with
 `Access-Control-Allow-Origin: *`, `Allow-Headers: Content-Type, X-PlantUML-Token`,
-`Allow-Methods: GET, POST, OPTIONS` and `Max-Age: 7200`.
+`Allow-Methods: GET, POST, OPTIONS` and `Max-Age: 7200`. It also sends
+`Access-Control-Expose-Headers: X-PlantUML-Page-Count`: a cross-origin fetch can only read
+safelisted response headers otherwise, and the frontend reads the page count off `/render`.
 
 A bad or missing token gets `403` + `{"error": "invalid or missing token"}`. The app's code
 never anticipated a 403, so it surfaces as a failed render rather than a message — check the
@@ -409,7 +412,7 @@ a source token through `documentChanged` and `applyPuml`.
 7. The sidecar applies the jar override, warns if the jar is unusable, installs its routes,
    binds an ephemeral port, and prints `PLANTUML_GUI_PORT=<port>` to stdout.
 8. Node reads that line off stdout, then polls `GET /health` until it answers.
-9. `createWebviewPanel()` opens the panel beside the editor, with `enableScripts`,
+9. `createDiagramPanel()` opens the panel beside the editor (`vscode.window.createWebviewPanel`), with `enableScripts`,
    `node_modules` as the single `localResourceRoots` entry, and `retainContextWhenHidden`
    — without the last one, VS Code tears the page down whenever the panel is hidden, and
    restoring it costs a full render plus a rewalk of every handler the frontend attached.
@@ -839,20 +842,20 @@ The shim wraps `window.fetch`: relative URLs get the `base` prefix, absolute one
 alone, and every request gets the token header. It reads the base, token and header name
 from `document.body.dataset`, which is what keeps it a static file rather than a template.
 
-Must load before any app script. Rewriting the URLs here is the only change the app's 75
-`fetch()` call sites need — 42 of them in `activity.js` alone.
+Must load before any app script. Rewriting the URLs here is the only change the app's
+`fetch()` call sites need — and there are dozens, most of them in `activity.js`.
 
 ### `editorShim.js`
 
 The app reaches the source through exactly one object — Ace's `editor` — and through a small
-slice of its API: 58 `session.getValue()` calls, two `session.setValue()`, a few markers and
+slice of its API: many `session.getValue()` calls, two `session.setValue()`, a few markers and
 a cursor read. This file supplies an object of that shape backed by the VS Code document.
 
 The single most important method is `session.setValue()`. Every diagram operation ends by
-calling `setPuml()` — 43 call sites across the frontend — and `setPuml()` calls
+calling `setPuml()` — dozens of call sites across the frontend — and `setPuml()` calls
 `setValue()`. Instead of mutating an Ace buffer, the shim posts `applyPuml` to the host and
 fires the `change` handlers so the app re-renders as it expects to. Pointing that one method
-at the document is what routes all 56 source-rewriting routes into the file.
+at the document is what routes every source-rewriting route into the file.
 
 It also provides:
 
@@ -947,9 +950,9 @@ The one feature that runs backwards through the architecture. Everywhere else th
 talks to the sidecar and the host only owns the document; here the host does both.
 
 ```
-webview   #png clicked → post {savePng}          no payload
-host      POST /renderPNG {plantuml: regionSource(document.getText(), region)}
-sidecar   routes.py renderpng() → render.py → java -pipe -tpng -Sdpi=300
+webview   #png clicked → post {savePng, page, pageCount}   page on screen, no source
+host      POST /renderPNG {plantuml: regionSource(document.getText(), region), page}
+sidecar   routes.py renderpng() → render.py → java -pipe -tpng -Sdpi=300 (that page only)
 sidecar   send_file(image/png) → response.arrayBuffer()
 host      showSaveDialog → workspace.fs.writeFile
 ```
@@ -970,9 +973,11 @@ Three things about it are deliberate:
 - **A cancelled dialog is not an error.** `showSaveDialog` resolves to `undefined`, and the
   handler returns without a notification.
 
-The save dialog opens on `<basename>.png` beside the document, which for a Markdown file
+The save dialog opens on `<basename>.png` beside the document — `<basename>-page-<n>.png`
+(1-based) when the diagram has more than one `newpage` page — which for a Markdown file
 holding several diagrams is the same name for each of them; the name is the user's to change
-in the dialog.
+in the dialog. When a different diagram replaces the one on screen, the page resets to the
+first (`resetPage()` in `webviewInit.js`).
 
 The web app's own `#png` handler in `script.js` is never reached: it is registered by
 `buttonEventListeners()`, which `webviewInit.js` does not call. Its approach — a temporary
