@@ -115,4 +115,4 @@ scripts/build_release.sh <directory>  # and publishes the vsix there
 ```
 
 Architecture, the sidecar protocol and the webview contract are documented in
-[`docs/extension.md`](../docs/extension.md).
+[`docs/extension/`](../docs/extension/overview.md).

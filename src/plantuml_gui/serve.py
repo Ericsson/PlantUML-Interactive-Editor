@@ -234,7 +234,7 @@ def install_health_route(flask_app: Flask) -> None:
     is unchanged; only the sidecar exposes it.
 
     The version lets the parent notice a venv left on an older wheel than the
-    .vsix talking to it; see docs/extension.md, "Version compatibility".
+    .vsix talking to it; see docs/extension/startup.md, "Version compatibility".
     """
 
     @flask_app.route("/health")

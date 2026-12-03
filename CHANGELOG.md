@@ -15,6 +15,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Internal
 
+- Restructured the developer docs for agents: `docs/webapp/` holds the web app docs, and `docs/extension.md` is split into topic files in `docs/extension/` (section text unchanged). Two new Kiro skills, `webapp-docs` and `extension-docs`, index them so an agent reads only the doc a task needs. `.kiro/steering/tech.md` now covers the extension's stack and commands.
+
 - Fixed outdated developer documentation and Kiro steering: three blueprints instead of one, package-qualified module paths, the `sequence-*.js` files instead of the removed `sequence.js`, Playwright instead of Jasmine, missing route fields (`page`, `boxes`, `pageBoundaries`), multi-page PNG saving in the extension, and the extension README's settings precedence and plain-text detection. Hard-coded counts in `docs/extension.md` are reworded so they don't go stale. `.kiro/steering/structure.md` is cut down to directories and key files, and `product.md` now covers both diagram types and the extension.
 
 - Moved `find_insertion_index` from `sequence/util.py` to the new `sequence/insertion.py` (it now depends on `group` and `pages`, which import `util`) and dropped its unused `lines` parameter. Besides messages and notes it orders group boundaries from `group.group_boundary_positions` (header at the box top, each `else` at its separator, `end` at the box bottom), ignoring a group `end` past the current page (`pages.current_page_end`, which is also the fallback position). `group._group_box_rects` replaces `_count_group_boxes`. Covered by `tests/sequence/test_insertion.py`.

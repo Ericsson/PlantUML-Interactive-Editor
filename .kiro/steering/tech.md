@@ -58,6 +58,22 @@ uv run pre-commit install -t pre-commit -t pre-push
 uv run python scripts/bump_version.py patch|minor|major
 ```
 
+## VS Code Extension (`plantuml-extension/`)
+
+- **Node.js**, VS Code 1.113 or newer
+- **Browser libraries** vendored from npm: bootstrap, jquery, panzoom, diff (versions must match `index.html`; checked by pre-commit)
+- **ESLint**: Linting
+- **Mocha** via `@vscode/test-cli` / `@vscode/test-electron`: Tests run inside VS Code
+- **vsce**: Packaging the `.vsix`
+
+```bash
+# In plantuml-extension/
+npm install
+npm run lint
+npm test        # runs lint first
+npm run package
+```
+
 ## Constraints
 
 - All Python code must pass ruff and mypy checks
