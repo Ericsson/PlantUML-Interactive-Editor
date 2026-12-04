@@ -23,11 +23,11 @@
 │   ├── activity/, sequence/, shared/   # pytest route & logic tests, mirroring src/
 │   ├── scripts/                # Tests for scripts/
 │   └── e2e/                    # Playwright end-to-end tests (JS logic and UI)
-├── plantuml-extension/         # VS Code extension (see docs/extension.md)
+├── plantuml-extension/         # VS Code extension (see docs/extension/)
 │   ├── extension.js            # Activation, commands, panel, document sync, PNG save
 │   ├── src/                    # Host-side modules: sidecar, backendInstall, plantumlJar, settings, webviewPage, markdownBlocks, sourceRegion
 │   └── test/                   # Mocha tests run in VS Code (npm test)
-├── docs/                       # Developer documentation
+├── docs/                       # Developer docs: webapp/, extension/ (indexed by the webapp-docs and extension-docs skills)
 ├── scripts/                    # Repo tooling: version bump, version checks (pre-commit), build_release.sh
 ├── .github/workflows/          # python-app.yml (pytest), pre-commit.yml, scorecard.yml, release.yml (tags and releases on a version bump to main)
 └── .kiro/
@@ -37,7 +37,7 @@
 
 ## How the web app and the extension relate
 
-The extension (`plantuml-extension/`) runs the web app (`src/plantuml_gui/`) as a sidecar via `serve.py` and loads its frontend into a VS Code webview. Changes to the web app can affect the extension; see "Cross-runtime contracts" in `docs/extension.md`.
+The extension (`plantuml-extension/`) runs the web app (`src/plantuml_gui/`) as a sidecar via `serve.py` and loads its frontend into a VS Code webview. Changes to the web app can affect the extension; see "Cross-runtime contracts" in `docs/extension/interfaces.md`.
 
 ## Naming Conventions
 

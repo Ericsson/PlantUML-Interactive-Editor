@@ -101,7 +101,7 @@ suite('extension: message protocol', () => {
 	test('handles every message type the webview posts', () => {
 		// The two ends live in different packages and are kept in step by
 		// hand; this is the check that they still are. See "Cross-runtime
-		// contracts" in docs/extension.md. It matters because the channel has
+		// contracts" in docs/extension/interfaces.md. It matters because the channel has
 		// no acks and both handlers are if/else-if chains, so a type the page
 		// posts and the host misses is dropped in silence -- the button simply
 		// does nothing.

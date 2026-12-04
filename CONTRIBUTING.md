@@ -47,7 +47,8 @@ Work through this checklist for every PR.
 
 ### 1. Update the documentation your change affects
 
-- **`docs/`**: if you changed the architecture, routes, data models, the frontend-backend contract, element patterns or setup steps.
+- **`docs/webapp/`**: if you changed the architecture, routes, the frontend-backend contract, element patterns or setup steps.
+- **`docs/extension/`**: if you changed the VS Code extension, `serve.py` or anything listed under its cross-runtime contracts.
 - **`README.md`**: if you changed usage instructions, pre-requisites or setup steps.
 - **`FEATURES.md`**: if you added, removed or changed a user-facing feature.
 - **Docstrings and code comments**: if they describe behavior you changed.

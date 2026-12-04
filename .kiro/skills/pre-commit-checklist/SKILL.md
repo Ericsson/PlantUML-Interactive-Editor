@@ -16,5 +16,6 @@ Keep the Kiro steering files current, alongside the documentation listed in `CON
 - **`.kiro/steering/structure.md`**: if you changed the directory layout.
 - **`.kiro/steering/product.md`**: if you changed key features.
 - **`.kiro/steering/tech.md`**: if you added dependencies, changed tooling, or modified commands.
+- **`.kiro/skills/webapp-docs/` and `extension-docs/`**: if you added, renamed or removed a doc in `docs/webapp/` or `docs/extension/`.
 
 No commit should go out with stale documentation. If you changed how something works, update the docs that describe it.
