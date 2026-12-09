@@ -311,6 +311,256 @@ suite('extension: which document the panel shows', () => {
 			'PlantUML: notes.md:12'
 		);
 	});
+
+	test('sorts documents by how they hold their diagrams', () => {
+		// The one reading of file types, shared by the following above and by
+		// the CodeLens links, so a link is never offered on a file the panel
+		// would not show.
+		assert.strictEqual(extension.documentKind(doc('/w/a.puml')), 'plantuml');
+		assert.strictEqual(
+			extension.documentKind(doc('/w/a.dat', { languageId: 'plantuml' })),
+			'plantuml'
+		);
+		assert.strictEqual(
+			extension.documentKind(doc('/w/notes.md', { languageId: 'markdown' })),
+			'markdown',
+			'a Markdown file is Markdown whatever it holds; its blocks decide the rest'
+		);
+		assert.strictEqual(extension.documentKind(doc('/w/notes.txt', { text: DIAGRAM })), 'plaintext');
+		assert.strictEqual(extension.documentKind(doc('/w/todo.txt', { text: 'buy milk\n' })), undefined);
+		assert.strictEqual(
+			extension.documentKind(doc('/w/model.py', { languageId: 'python', text: DIAGRAM })),
+			undefined
+		);
+	});
+});
+
+suite('extension: what the command is run on', () => {
+	const fs = require('fs');
+	const os = require('os');
+	const path = require('path');
+
+	let dir;
+
+	setup(() => {
+		dir = fs.mkdtempSync(path.join(os.tmpdir(), 'plantuml-target-'));
+	});
+
+	teardown(() => {
+		fs.rmSync(dir, { recursive: true, force: true });
+	});
+
+	const editorOn = (document, line) => ({ document, selection: { active: { line } } });
+
+	test('means the active editor and its caret when run from the palette', async () => {
+		const document = { uri: vscode.Uri.file('/w/a.puml') };
+
+		const target = await extension.resolveTarget(undefined, undefined, editorOn(document, 4));
+
+		assert.strictEqual(target.document, document);
+		assert.strictEqual(target.line, 4);
+		assert.strictEqual(target.fromLink, false, 'the palette would keep focus off the panel');
+	});
+
+	test('has nothing to run on without a uri or an editor', async () => {
+		assert.strictEqual(await extension.resolveTarget(undefined, undefined, undefined), undefined);
+	});
+
+	test('means the document and line a link hands it, wherever the caret is', async () => {
+		// What a CodeLens link sends. The active editor is somewhere else
+		// entirely, which is the case the arguments exist for.
+		const file = path.join(dir, 'notes.md');
+		fs.writeFileSync(file, '```plantuml\n@startuml\na -> b\n@enduml\n```\n');
+		const elsewhere = editorOn({ uri: vscode.Uri.file('/w/other.puml') }, 0);
+
+		const target = await extension.resolveTarget(vscode.Uri.file(file), 2, elsewhere);
+
+		assert.strictEqual(target.document.uri.fsPath, vscode.Uri.file(file).fsPath);
+		assert.strictEqual(target.line, 2);
+		// What keeps focus in the editor, so VS Code does not drop the refresh
+		// that moves "Showing in Diagram Panel" to this block.
+		assert.strictEqual(target.fromLink, true);
+	});
+
+	test('ignores arguments that are not a uri and a line', async () => {
+		// A menu can run a command with arguments of its own choosing.
+		const document = { uri: vscode.Uri.file('/w/a.puml') };
+		const file = path.join(dir, 'a.puml');
+		fs.writeFileSync(file, '@startuml\n@enduml\n');
+
+		const fromObject = await extension.resolveTarget({ path: file }, 3, editorOn(document, 1));
+		assert.strictEqual(fromObject.document, document, 'a uri-like object was opened');
+
+		const badLine = await extension.resolveTarget(vscode.Uri.file(file), '3', undefined);
+		assert.strictEqual(badLine.line, undefined);
+	});
+});
+
+suite('extension: the links above each diagram', () => {
+	const fs = require('fs');
+	const os = require('os');
+	const path = require('path');
+	const { OPEN_TITLE } = require('../src/diagramLenses');
+
+	const DIAGRAM = '@startuml\nBob -> Alice: hi\n@enduml\n';
+	const FILES = {
+		'notes.md': `# Notes\n\n\`\`\`plantuml\n${DIAGRAM}\`\`\`\n\nProse.\n\n\`\`\`plantuml\n${DIAGRAM}\`\`\`\n`,
+		'flow.puml': `' a comment\n${DIAGRAM}`,
+		'diagram.txt': `notes first\n\n${DIAGRAM}`,
+		'todo.txt': 'buy milk\n',
+		'model.py': `"""\n${DIAGRAM}"""\n`
+	};
+
+	let dir;
+
+	suiteSetup(async () => {
+		const self = vscode.extensions.all.find(
+			(candidate) => candidate.packageJSON.name === 'plantuml-editor'
+		);
+		await self.activate();
+
+		dir = fs.mkdtempSync(path.join(os.tmpdir(), 'plantuml-lens-'));
+		for (const [name, content] of Object.entries(FILES)) {
+			fs.writeFileSync(path.join(dir, name), content);
+		}
+	});
+
+	suiteTeardown(async () => {
+		await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+		fs.rmSync(dir, { recursive: true, force: true });
+	});
+
+	/**
+	 * This extension's links in a file, as VS Code would draw them. Other
+	 * extensions in the test instance may add their own, hence the filter.
+	 *
+	 * @param {string} name
+	 * @returns {Promise<vscode.CodeLens[]>}
+	 */
+	async function lensesIn(name) {
+		const uri = vscode.Uri.file(path.join(dir, name));
+		await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(uri));
+
+		const lenses = await vscode.commands.executeCommand(
+			'vscode.executeCodeLensProvider',
+			uri,
+			// Resolve them all, so the commands come back filled in.
+			100
+		);
+
+		return lenses.filter((lens) => lens.command?.command === COMMAND_ID);
+	}
+
+	test('activates on the documents the links are offered in', () => {
+		// Without these the extension sleeps until the command is run, and the
+		// links -- whose point is not having to run it -- never appear.
+		const events = require('../package.json').activationEvents;
+
+		for (const event of ['onLanguage:markdown', 'onLanguage:plaintext', 'onLanguage:plantuml']) {
+			assert.ok(events.includes(event), `${event} is not an activation event`);
+		}
+	});
+
+	test('puts a link on the fence of every block in a Markdown file', async () => {
+		const lenses = await lensesIn('notes.md');
+
+		assert.deepStrictEqual(
+			lenses.map((lens) => lens.range.start.line),
+			[2, 9]
+		);
+		// The line handed over is inside each block, which is what picks it.
+		assert.deepStrictEqual(
+			lenses.map((lens) => lens.command.arguments[1]),
+			[3, 10]
+		);
+	});
+
+	test('puts one link above the diagram in a PlantUML file', async () => {
+		const lenses = await lensesIn('flow.puml');
+
+		assert.deepStrictEqual(
+			lenses.map((lens) => lens.range.start.line),
+			[1]
+		);
+	});
+
+	test('puts one link above the diagram in a plain-text file', async () => {
+		const lenses = await lensesIn('diagram.txt');
+
+		assert.deepStrictEqual(
+			lenses.map((lens) => lens.range.start.line),
+			[2]
+		);
+	});
+
+	test('puts no link in a file that is not a diagram', async () => {
+		assert.deepStrictEqual(await lensesIn('todo.txt'), []);
+		assert.deepStrictEqual(await lensesIn('model.py'), []);
+	});
+
+	test('runs the command on its own document', async () => {
+		const name = 'flow.puml';
+		const [lens] = await lensesIn(name);
+		const [uri, line] = lens.command.arguments;
+
+		assert.ok(uri instanceof vscode.Uri, 'the link does not hand over a uri');
+		assert.strictEqual(uri.fsPath, vscode.Uri.file(path.join(dir, name)).fsPath);
+		assert.strictEqual(line, 1);
+	});
+
+	test('offers to open every diagram while no panel is open', async () => {
+		// Which link says "Showing" needs a panel, so a backend; that rule is
+		// tested in diagramLenses.test.js.
+		const titles = (await lensesIn('notes.md')).map((lens) => lens.command.title);
+
+		assert.deepStrictEqual(titles, [OPEN_TITLE, OPEN_TITLE]);
+	});
+
+	test('a link is not undone by the editor taking focus back', () => {
+		// Regression: clicking a link while the panel has focus refocuses the
+		// editor, and the active-editor event carries the caret, not the link.
+		// When the active-editor listener also took the caret as a request, the
+		// panel went back to the caret's block after the link moved it, so
+		// "Showing in Diagram Panel" stayed on the first block clicked.
+		// Source-checked: the order of the two events needs a real panel.
+		const [, source] = readSources().find(([relative]) => relative === 'extension.js');
+		const listener = source.slice(
+			source.indexOf('vscode.window.onDidChangeActiveTextEditor'),
+			source.indexOf('vscode.workspace.onDidChangeTextDocument')
+		);
+		const showDocument = source.slice(
+			source.indexOf('const showDocument = '),
+			source.indexOf('const showTarget = ')
+		);
+
+		assert.match(listener, /showDocument\(/, 'the listener no longer follows files');
+		assert.doesNotMatch(listener, /showTarget|followCaretIntoBlock/);
+		assert.doesNotMatch(
+			showDocument,
+			/followCaretIntoBlock/,
+			'showDocument switches blocks in the file on screen'
+		);
+		assert.match(source, /show: showTarget/, 'the command does not switch blocks');
+	});
+
+	test('keeps focus in the editor when a link reveals the panel', () => {
+		// Regression: the panel was revealed with focus, and the editor cancels
+		// a pending CodeLens refresh when it loses focus (onDidBlurEditorText in
+		// VS Code's codelensController). The refresh fired on the switch was
+		// dropped, so "Showing in Diagram Panel" stayed on the first block
+		// opened. Source-checked: it needs a real panel and a real editor.
+		const [, source] = readSources().find(([relative]) => relative === 'extension.js');
+		const body = source.slice(
+			source.indexOf("if (open && action === 'reveal')"),
+			source.indexOf("if (open && action === 'replace')")
+		);
+
+		assert.match(body, /reveal\(undefined, Boolean\(target\?\.fromLink\)\)/);
+		assert.ok(
+			body.indexOf('.reveal(') < body.indexOf('open.show('),
+			'the switch, and its refresh, comes before the focus has settled'
+		);
+	});
 });
 
 suite('extension: exporting one page of a newpage diagram', () => {
@@ -354,7 +604,7 @@ suite('extension: running the command a second time', () => {
 		const [, source] = readSources().find(([relative]) => relative === 'extension.js');
 
 		const guardIndex = source.indexOf('if (!diagramPanelOpening)');
-		const callIndex = source.indexOf('createDiagramPanel(context)');
+		const callIndex = source.indexOf('createDiagramPanel(context, target)');
 
 		assert.notStrictEqual(callIndex, -1, 'nothing opens the panel');
 		assert.notStrictEqual(guardIndex, -1, 'the open in flight is not tracked');

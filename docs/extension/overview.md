@@ -100,10 +100,13 @@ Node side, `plantuml-extension/`:
 
 | File | Responsibility |
 | --- | --- |
-| `package.json` | Manifest: the `plantuml-interactive-editor.openDiagram` and `.reinstallBackend` commands, the two settings, and the browser libraries as runtime dependencies. |
-| `extension.js` | Lifecycle, the commands, the webview panel, document listeners, and the message handlers. The only writer of the document. |
+| `package.json` | Manifest: the `plantuml-interactive-editor.openDiagram` and `.reinstallBackend` commands, the two settings, the `onLanguage` activation events the CodeLens links need, and the browser libraries as runtime dependencies. |
+| `extension.js` | Lifecycle, the commands, the CodeLens provider, the webview panel, document listeners, and the message handlers. The only writer of the document. |
 | `src/sourceRegion.js` | The part of the document the panel shows: the four translations across its edge, and the line tracking that keeps it findable. Pure Node. |
 | `src/markdownBlocks.js` | Finds the ```plantuml blocks in a Markdown document, and answers which one the panel shows. Pure Node. |
+| `src/diagramLenses.js` | Where the "Open Interactive Diagram" links go and what each says. Pure Node. |
+| `src/diagramLensProvider.js` | Registers the CodeLens provider and turns those decisions into `vscode.CodeLens` objects; told what the panel shows through an injected getter. |
+| `src/documentKind.js` | Which documents hold diagrams, and how: the PlantUML extensions, the `@start…` rule, and how far into plain text to look. Pure Node. |
 | `src/settings.js` | Only what more than one file needs: the configuration section, path normalization, and the is-it-a-file predicate. |
 | `src/sidecar.js` | Spawns and supervises the Python child; port handshake, token, health polling, error messages. |
 | `src/backendInstall.js` | Finds the wheel inside the vsix, decides where its virtual environment goes, and drives the installer under each candidate interpreter. |

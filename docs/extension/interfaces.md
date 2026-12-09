@@ -229,6 +229,28 @@ would be rendered with the code around it.
 A document that is not followed leaves the panel on the file it was showing. So does a
 settings tab, and so does focus in the panel itself — there is no active text editor then.
 
+The file-type rules live in `src/documentKind.js` (pure Node); `documentKind()` in
+`extension.js` adapts a `TextDocument` to it. The CodeLens links and `markdownBlocks.js` use
+the same module, so a link only appears on a file the panel would show.
+
+#### CodeLens links
+
+`src/diagramLensProvider.js` registers the provider; `src/diagramLenses.js` decides where the
+links go: one per Markdown block on its fence, and one above the first `@start…` line of a
+PlantUML or plain-text file (line 1 for an empty PlantUML file). The provider gets a
+`showing` getter from `activate()` and returns a `refresh()`.
+
+Each link runs `openDiagram` with `[uri, line]`, the line being the block's first content
+line, which `blockToFollow()` matches. In the file already shown, `showTarget()` switches
+block like a caret move; the active-editor listener uses `showDocument()`, which only
+switches files.
+
+The link for the diagram on screen reads "Showing in Diagram Panel" and reveals the panel.
+`refreshLenses()` fires when the panel opens, switches or closes. A link reveals the panel
+with `preserveFocus` (`resolveTarget()`'s `fromLink`), because VS Code drops a pending
+CodeLens refresh when the editor loses focus. A rewritten fence (`LINE_GONE`) matches no
+link. `editor.codeLens` hides the links; there is no setting of our own.
+
 #### Markdown blocks
 
 `src/markdownBlocks.js` finds the diagrams in a Markdown file. A block is a fence opened

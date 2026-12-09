@@ -74,6 +74,8 @@ const {
 	trackLine
 } = require('./src/sourceRegion');
 const { findPlantUmlBlocks, blockToShow, blockToFollow } = require('./src/markdownBlocks');
+const kinds = require('./src/documentKind');
+const { registerDiagramLenses } = require('./src/diagramLensProvider');
 
 const LIVE_UPDATE_DEBOUNCE_MS = 300;
 
@@ -103,12 +105,6 @@ const OPEN_DIAGRAM_TITLE = 'PlantUML: Open Interactive Diagram';
 
 /** The reinstall command's title, as contributed in package.json. */
 const REINSTALL_TITLE = 'PlantUML: Reinstall Backend';
-
-/** The file extensions the diagram panel follows; see isPlantUmlDocument. */
-const PLANTUML_EXTENSIONS = new Set(['.puml', '.plantuml', '.pu', '.iuml', '.wsd', '.uml']);
-
-/** How far into a plain-text file to look for a `@start…` block. */
-const DIAGRAM_SNIFF_LINES = 200;
 
 /**
  * The row posted for a caret that has left the diagram on screen.
@@ -175,10 +171,23 @@ let diagramPanelOpening;
  * @property {(document: vscode.TextDocument, caretLine?: number) => void} show
  *   point it at a file, resending the text and retitling the tab; the caret
  *   line, where one is known, chooses which diagram in a Markdown file
+ * @property {() => import('./src/diagramLenses').ShownDiagram} showing which
+ *   diagram is on screen, for the CodeLens links to tell it from the others
  */
 
+/** The command the CodeLens links and the palette both run. */
+const OPEN_DIAGRAM_COMMAND = 'plantuml-interactive-editor.openDiagram';
+
 /**
- * Entry point, run the first time the command is invoked.
+ * The CodeLens links; see src/diagramLensProvider.js.
+ *
+ * @type {{ refresh: () => void } | undefined}
+ */
+let diagramLenses;
+
+/**
+ * Entry point, run when a Markdown, text or PlantUML document is opened or a
+ * command is first run. Cheap, since it starts no backend.
  *
  * @param {vscode.ExtensionContext} context
  */
@@ -192,8 +201,8 @@ function activate(context) {
 	context.subscriptions.push({ dispose: disposeSidecar });
 
 	const disposable = vscode.commands.registerCommand(
-		'plantuml-interactive-editor.openDiagram',
-		() => openDiagramPanel(context)
+		OPEN_DIAGRAM_COMMAND,
+		(uri, line) => openDiagramPanel(context, uri, line)
 	);
 
 	context.subscriptions.push(disposable);
@@ -204,6 +213,17 @@ function activate(context) {
 			() => reinstallBackend(context)
 		)
 	);
+
+	diagramLenses = registerDiagramLenses(context, {
+		command: OPEN_DIAGRAM_COMMAND,
+		documentKind,
+		showing: () => diagramPanel?.showing()
+	});
+}
+
+/** Ask VS Code for the links again, the panel having moved on. */
+function refreshLenses() {
+	diagramLenses?.refresh();
 }
 
 /**
@@ -640,29 +660,43 @@ function warnOnBackendVersionMismatch(activeSidecar) {
 }
 
 /**
- * Show the diagram for the active editor's document: reveal the open panel, or
- * open one.
+ * Show the diagram the command was asked for: reveal the open panel and point
+ * it there, or open one.
  *
  * @param {vscode.ExtensionContext} context
+ * @param {vscode.Uri} [uri] the document, when a CodeLens link ran this
+ * @param {number} [line] zero-based, chooses the diagram in a Markdown file
  * @returns {Promise<void>}
  */
-function openDiagramPanel(context) {
+async function openDiagramPanel(context, uri, line) {
+	let target;
+
+	try {
+		target = await resolveTarget(uri, line);
+	} catch (err) {
+		vscode.window.showErrorMessage(`Could not open ${uri}: ${err.message}`);
+		return;
+	}
+
 	const open = diagramPanel;
 	const action = panelAction(open);
 
 	if (open && action === 'reveal') {
+		// A link keeps focus in its editor: the editor drops a pending CodeLens
+		// refresh when it loses focus, which would leave "Showing in Diagram
+		// Panel" on the block just left. Revealed before the switch for the
+		// same reason.
+		open.panel.reveal(undefined, Boolean(target?.fromLink));
+
 		// The panel follows the active editor on its own, but only for the
 		// files isPlantUmlDocument accepts. Run on any other file, the command
 		// means *that* file -- it "opens whatever the user ran it on" -- so it
 		// is pointed at it here.
-		const editor = vscode.window.activeTextEditor;
-
-		if (editor) {
-			open.show(editor.document, editor.selection.active.line);
+		if (target) {
+			open.show(target.document, target.line);
 		}
 
-		open.panel.reveal();
-		return Promise.resolve();
+		return;
 	}
 
 	if (open && action === 'replace') {
@@ -672,12 +706,50 @@ function openDiagramPanel(context) {
 	}
 
 	if (!diagramPanelOpening) {
-		diagramPanelOpening = createDiagramPanel(context).finally(() => {
+		diagramPanelOpening = createDiagramPanel(context, target).finally(() => {
 			diagramPanelOpening = undefined;
 		});
 	}
 
 	return diagramPanelOpening;
+}
+
+/**
+ * What the command is about.
+ *
+ * @typedef {object} CommandTarget
+ * @property {vscode.TextDocument} document
+ * @property {number} [line] zero-based; picks the diagram in a Markdown file
+ * @property {boolean} fromLink run from a CodeLens link, not the palette
+ */
+
+/**
+ * Which document, and where in it, the command is about: what a CodeLens link
+ * handed it, or else the active editor and its caret.
+ *
+ * @param {unknown} [uri] checked, since a menu can pass anything
+ * @param {unknown} [line] zero-based
+ * @param {vscode.TextEditor} [activeEditor] the editor to fall back on
+ * @returns {Promise<CommandTarget | undefined>} undefined with neither
+ */
+async function resolveTarget(uri, line, activeEditor = vscode.window.activeTextEditor) {
+	if (uri instanceof vscode.Uri) {
+		return {
+			document: await vscode.workspace.openTextDocument(uri),
+			line: Number.isInteger(line) ? /** @type {number} */ (line) : undefined,
+			fromLink: true
+		};
+	}
+
+	if (!activeEditor) {
+		return undefined;
+	}
+
+	return {
+		document: activeEditor.document,
+		line: activeEditor.selection.active.line,
+		fromLink: false
+	};
 }
 
 /**
@@ -700,15 +772,14 @@ function panelAction(open) {
 }
 
 /**
- * Open a diagram webview panel for the active editor's document, render its
- * current content, and keep the diagram in sync as the document changes.
+ * Open a diagram webview panel for the target document, render its current
+ * content, and keep the diagram in sync as the document changes.
  *
  * @param {vscode.ExtensionContext} context
+ * @param {CommandTarget} [target] from resolveTarget
  */
-async function createDiagramPanel(context) {
-	const editor = vscode.window.activeTextEditor;
-
-	if (!editor) {
+async function createDiagramPanel(context, target) {
+	if (!target) {
 		vscode.window.showErrorMessage('Open a PlantUML file first.');
 		return;
 	}
@@ -717,7 +788,7 @@ async function createDiagramPanel(context) {
 	// the writer in applyPuml, the PNG source, the highlight target. It moves
 	// when the user switches to another PlantUML file (see the active-editor
 	// listener), so it is read at use rather than captured.
-	let document = editor.document;
+	let document = target.document;
 
 	// Which diagram in it, when the document holds diagrams rather than being
 	// one. Undefined for a PlantUML file, whose diagram is the whole of it.
@@ -732,7 +803,7 @@ async function createDiagramPanel(context) {
 	// where starting a backend first would cost a wait.
 	/** @type {import('./src/markdownBlocks').MarkdownBlock | undefined} */
 	let activeBlock = isMarkdownDocument(document)
-		? blockToShow(document.getText(), editor.selection.active.line)
+		? blockToShow(document.getText(), target.line)
 		: undefined;
 
 	if (isMarkdownDocument(document) && !activeBlock) {
@@ -899,6 +970,7 @@ async function createDiagramPanel(context) {
 		// A different diagram, as opposed to an edit of the one on screen: the
 		// webview seeds it, where it diffs an edit.
 		postDocument({ replaced: true });
+		refreshLenses();
 	};
 
 	/**
@@ -987,10 +1059,35 @@ async function createDiagramPanel(context) {
 		showBlock(nextBlock);
 	};
 
+	/**
+	 * Point the panel at the diagram the command was run on.
+	 *
+	 * Unlike showDocument (the active-editor listener's), a line in the file
+	 * already on screen switches block, as a caret move would: a link on
+	 * another block asked for it. For the listener, an editor regaining focus
+	 * is no such request.
+	 *
+	 * @param {vscode.TextDocument} next
+	 * @param {number} [line] zero-based, in the diagram asked for
+	 */
+	const showTarget = (next, line) => {
+		if (next !== document) {
+			showDocument(next, line);
+		} else if (line !== undefined) {
+			followCaretIntoBlock(line);
+		}
+	};
+
 	// Handed to the window from here, not from createWebviewPanel: the early
 	// returns above dispose the panel before onDidDispose is registered, so a
 	// handle taken there would outlive the panel it names.
-	diagramPanel = { panel, sidecar: active, show: showDocument };
+	diagramPanel = {
+		panel,
+		sidecar: active,
+		show: showTarget,
+		showing: () => ({ uri: document.uri.toString(), fenceLine: activeBlock?.fenceLine })
+	};
+	refreshLenses();
 
 	// One panel serves every diagram in the window: opening another PlantUML
 	// file points it at that file, the way the Markdown preview follows the
@@ -1106,6 +1203,8 @@ async function createDiagramPanel(context) {
 		// disposed alongside its successor, and must not clear its handle.
 		if (diagramPanel?.panel === panel) {
 			diagramPanel = undefined;
+			// Nothing is on screen any more, so no link says it is.
+			refreshLenses();
 		}
 		clearTimeout(debounceTimer);
 		activeEditorListener.dispose();
@@ -1365,19 +1464,9 @@ function isMarkdownDocument(document) {
 /**
  * Whether the panel should follow `document` when it becomes active.
  *
- * No single signal identifies a PlantUML source: VS Code registers no language
- * for one, the id a `.puml` file ends up with depends on which other PlantUML
- * extension is installed, and plenty of diagrams live in `.txt`. So:
- *
- *   - a PlantUML file extension, or a `plantuml` language id, is followed
- *     whatever the file holds. An empty `.puml` is a diagram being started.
- *   - a Markdown file is followed once it holds a ```plantuml block. The panel
- *     shows one block of it, so a block is what it has to show.
- *   - a plain-text file is followed once it opens a `@start…` block. The name
- *     says nothing, so the content decides, which is what lets `.txt` work and
- *     what leaves a notes file alone.
- *   - any other language is left alone. The whole document is the source, so a
- *     diagram quoted in a docstring would be rendered with the code around it.
+ * Which files hold diagrams is src/documentKind.js's call. On top of it, a
+ * Markdown file is only followed once it holds a ```plantuml block, read from
+ * the whole file since a diagram can sit anywhere in the prose.
  *
  * This gates the automatic following only; the command opens whatever the user
  * ran it on.
@@ -1386,42 +1475,29 @@ function isMarkdownDocument(document) {
  * @returns {boolean}
  */
 function isPlantUmlDocument(document) {
-	if (document.languageId === 'plantuml') {
-		return true;
-	}
+	const kind = documentKind(document);
 
-	if (PLANTUML_EXTENSIONS.has(path.extname(document.uri.path).toLowerCase())) {
-		return true;
-	}
-
-	if (isMarkdownDocument(document)) {
-		// Read whole, where DIAGRAM_SNIFF_LINES bounds the plain-text sniff: a
-		// diagram belongs wherever the prose put it, and prose is what the top
-		// of a documentation file is for.
+	if (kind === 'markdown') {
 		return findPlantUmlBlocks(document.getText()).length > 0;
 	}
 
-	return document.languageId === 'plaintext' && opensDiagramBlock(document);
+	return kind !== undefined;
 }
 
 /**
- * Whether the document's opening lines start a PlantUML block.
- *
- * Any `@start…` counts, not just `@startuml`: which flavour a file holds is not
- * this function's business.
- *
- * Only the head is read. A file that begins with something other than its
- * diagram is prose that mentions one, and a plain-text file can be a log of any
- * size.
+ * How `document` holds its diagrams: adapts a VS Code document to
+ * src/documentKind.js. Shared by the panel's following and the CodeLens links.
  *
  * @param {vscode.TextDocument} document
- * @returns {boolean}
+ * @returns {import('./src/documentKind').DocumentKind | undefined}
  */
-function opensDiagramBlock(document) {
-	// The range is clamped to the document, so a short file reads whole.
-	const head = document.getText(new vscode.Range(0, 0, DIAGRAM_SNIFF_LINES, 0));
-
-	return /^[ \t]*@start\w+/m.test(head);
+function documentKind(document) {
+	return kinds.documentKind({
+		languageId: document.languageId,
+		path: document.uri.path,
+		// The range is clamped to the document, so a short file reads whole.
+		readHead: (lines) => document.getText(new vscode.Range(0, 0, lines, 0))
+	});
 }
 
 /**
@@ -1505,7 +1581,10 @@ module.exports = {
 	// The panel's targeting rules, exported for the tests: which files it
 	// follows and what it calls itself once it has.
 	isPlantUmlDocument,
+	documentKind,
 	panelTitle,
+	// Exported for the tests: what the command is about when a link runs it.
+	resolveTarget,
 	// Exported for the tests: what a second run of the command does with the
 	// panel the first one opened.
 	panelAction,

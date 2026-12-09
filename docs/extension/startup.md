@@ -2,10 +2,12 @@
 
 ## Startup sequence
 
-1. VS Code loads `extension.js` and calls `activate()`, which creates the
-   `PlantUML Interactive` output channel, registers sidecar disposal, and registers the two
-   commands. Nothing is spawned yet.
-2. The command runs `openDiagramPanel()` against the active editor's document.
+1. VS Code calls `activate()` when a Markdown, plain-text or `plantuml` document opens, or
+   when a command is first run. It creates the `PlantUML Interactive` output channel,
+   registers sidecar disposal, the two commands and the CodeLens provider. Nothing is
+   spawned yet, so activating on every Markdown file stays cheap.
+2. The command runs `openDiagramPanel()`. `resolveTarget()` takes the uri and line a
+   CodeLens link passed, or else the active editor and its caret.
 3. `resolvePlantUmlJarPath()` resolves the jar: the setting, else `PLANTUML_JAR`, else the
    shared internal install, and checks the winner is a file. A source that is set but
    unusable stops resolution instead of falling through, so a mistyped setting cannot

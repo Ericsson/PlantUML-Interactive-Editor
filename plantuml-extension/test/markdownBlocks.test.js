@@ -334,6 +334,22 @@ suite('markdownBlocks: the block a panel opens on', () => {
 });
 
 suite('markdownBlocks: the diagram the caret moves into', () => {
+	test('switches to the block a link names by its first line', () => {
+		// A CodeLens link on another block of the file on screen hands over
+		// that block's startLine, and the panel takes it as a caret move.
+		const text = md(
+			'```plantuml',
+			...DIAGRAM,
+			'```',
+			'```plantuml',
+			...DIAGRAM,
+			'```'
+		);
+		const [first, second] = findPlantUmlBlocks(text);
+
+		assert.strictEqual(blockToFollow(text, second.startLine, first).fenceLine, second.fenceLine);
+		assert.strictEqual(blockToFollow(text, first.startLine, first), undefined);
+	});
 	const text = md(
 		'# Notes',
 		'```plantuml',
