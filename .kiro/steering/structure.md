@@ -25,7 +25,7 @@
 │   └── e2e/                    # Playwright end-to-end tests (JS logic and UI)
 ├── plantuml-extension/         # VS Code extension (see docs/extension/)
 │   ├── extension.js            # Activation, commands, panel, document sync, PNG save
-│   ├── src/                    # Host-side modules: sidecar, backendInstall, plantumlJar, settings, webviewPage, markdownBlocks, sourceRegion
+│   ├── src/                    # Host-side modules: sidecar, backendInstall, plantumlJar, settings, webviewPage, markdownBlocks, sourceRegion, documentKind, diagramLenses, diagramLensProvider (CodeLens links)
 │   └── test/                   # Mocha tests run in VS Code (npm test)
 ├── docs/                       # Developer docs: webapp/, extension/ (indexed by the webapp-docs and extension-docs skills)
 ├── scripts/                    # Repo tooling: version bump, version checks (pre-commit), build_release.sh

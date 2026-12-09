@@ -9,6 +9,13 @@ Changes to the diagram editing itself are listed in the repository's
 
 ## [Unreleased]
 
+- Added an **Open Interactive Diagram** link above every diagram, so the panel
+  opens without the Command Palette: on each ` ```plantuml ` block in Markdown,
+  and above the `@start…` line of `.puml` and diagram `.txt` files. The link on
+  the diagram on show reads **Showing in Diagram Panel**. `editor.codeLens`
+  hides the links. The extension now activates when a Markdown or plain-text
+  file opens; the backend still starts only with the first diagram.
+
 ## [0.32.1] - 2026-11-23
 
 - Fixed undo and redo while the diagram panel has focus. Ctrl+Z (Cmd+Z on

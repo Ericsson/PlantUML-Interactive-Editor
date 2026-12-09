@@ -42,6 +42,7 @@
 // the exact `plantuml` info string are reported as diagrams.
 
 const { containsLine } = require('./sourceRegion');
+const { DIAGRAM_START } = require('./documentKind');
 
 /**
  * Matches a fence opening line: leading whitespace, a run of 3+ backticks or
@@ -51,9 +52,6 @@ const FENCE = /^([ \t]*)(`{3,}|~{3,})[ \t]*(.*?)[ \t]*$/;
 
 /** The info string that marks a diagram block. Compared case-insensitively. */
 const PLANTUML_INFO = 'plantuml';
-
-/** Matches a PlantUML diagram's opening tag (`@startuml`, `@startmindmap`, etc.). */
-const DIAGRAM_START = /^[ \t]*@start\w+/;
 
 /**
  * A PlantUML diagram block found in a Markdown document.

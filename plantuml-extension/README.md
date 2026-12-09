@@ -76,8 +76,11 @@ on the next start — reload the window if a diagram panel is already open.
 
 ## Usage
 
-With a `.puml` file open in the active editor, run **PlantUML: Open Interactive
-Diagram** from the Command Palette.
+Click **Open Interactive Diagram** above a diagram: VS Code shows the link over each
+` ```plantuml ` block in Markdown and over the `@start…` line of a `.puml` or diagram `.txt`
+file. The diagram on show reads **Showing in Diagram Panel**; clicking it brings the panel
+forward. **PlantUML: Open Interactive Diagram** in the Command Palette does the same for the
+active editor. VS Code's `editor.codeLens` setting hides the links.
 
 The panel then shows whichever PlantUML file you are in — the last one you
 opened or switched to — so the command is needed once per window, and the tab
@@ -88,7 +91,8 @@ starting with `@start…` (`@startuml` or any other flavour) appears in its firs
 ### Diagrams in Markdown
 
 A `.md` file works too, for diagrams in a ` ```plantuml ` fenced code block. Put
-the caret in the block to show it in the panel; a file can hold several.
+the caret in the block, or click its link, to show it in the panel; a file can hold
+several.
 
 ## Development
 

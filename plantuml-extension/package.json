@@ -16,7 +16,11 @@
   "categories": [
     "Other"
   ],
-  "activationEvents": [],
+  "activationEvents": [
+    "onLanguage:markdown",
+    "onLanguage:plaintext",
+    "onLanguage:plantuml"
+  ],
   "main": "./extension.js",
   "contributes": {
     "commands": [
