@@ -36,6 +36,7 @@ from typing import Dict, List
 
 from pyquery import PyQuery as Pq
 
+from ..shared.svg_style import style_has
 from ..shared.title import find_title_bounds
 from .activity import find_text_bounds, svgtochunklist
 from .arrow import find_arrow_bounds
@@ -194,7 +195,7 @@ def _count_merges(svg: str) -> int:
         poly_svg = str(poly)[:-2] + "></polygon>"
         poly_obj = PolyElement.from_svg(poly_svg)
         if (
-            poly.attr("style") == "stroke:#181818;stroke-width:0.5;"
+            style_has(poly.attr("style"), stroke="#181818", stroke_width=0.5)
             and poly_obj.is_merge()
         ):
             count += 1
@@ -219,8 +220,7 @@ def _arrow_rows(puml: str, svg: str) -> List[List[int]]:
     rows = []
     d = Pq(svg)
     for poly in d("polygon").items():
-        style = poly.attr("style") or ""
-        if "stroke-width:1.0" not in style:
+        if not style_has(poly.attr("style"), stroke_width=1):
             continue
         nxt = poly.next()
         if not nxt or nxt[0].tag != "text":

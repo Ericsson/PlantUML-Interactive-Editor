@@ -28,6 +28,8 @@ from typing import Dict, List
 
 from pyquery import PyQuery as Pq  # pragma: no cover
 
+from ..shared.svg_style import is_bold
+
 # Style PlantUML gives participant header rects. Used to distinguish them from
 # other rects in the SVG (e.g. activation bars, which use stroke-width:1.0).
 # Matches the identification used by the frontend's checkIfParticipant.
@@ -42,8 +44,7 @@ PARTICIPANT_RECT_STYLE = "stroke:#181818;stroke-width:0.5;"
 #
 # Lives here, in the base module, so both message parsing (index assignment,
 # below) and message.py's color read/rewrite share one arrow definition and
-# cannot drift apart. classes.py imports nothing from the package, so message.py
-# importing this back is cycle-free.
+# cannot drift apart.
 _ARROW_CHARS = "-\\/"
 # An arrow that starts with ``<``, matched from that ``<``.
 _REVERSE_ARROW_RE = re.compile(
@@ -229,9 +230,8 @@ def _is_participant_label_text(element: Pq) -> bool:
     """Whether an SVG element is one line of a participant header's label."""
     if not element or element[0].tag != "text":
         return False
-    return (
-        element.attr("font-size") == _PARTICIPANT_LABEL_FONT_SIZE
-        and element.attr("font-weight") != "bold"
+    return element.attr("font-size") == _PARTICIPANT_LABEL_FONT_SIZE and not is_bold(
+        element.attr("font-weight")
     )
 
 

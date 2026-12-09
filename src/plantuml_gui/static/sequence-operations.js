@@ -442,17 +442,16 @@ function isElseSeparator(svgelement, groupBounds) {
         near(x1, b.x) && near(x2, b.right) && y > b.y && y < b.bottom);
 }
 
-// Identifies message elements (polygons and lines with stroke-width:1.0, and
+// Identifies message elements (polygons and lines with stroke-width 1, and
 // message text). groupBounds (from groupBoxBounds) excludes else separators.
 function checkIfMessageElement(svgelement, groupBounds = []) {
     const tag = svgelement.tagName.toLowerCase();
-    const style = svgelement.getAttribute('style') || '';
-    if ((tag === 'polygon' || tag === 'line') && style.includes('stroke-width:1.0')) {
+    if ((tag === 'polygon' || tag === 'line') && styleHas(svgelement, {'stroke-width': 1})) {
         return !isElseSeparator(svgelement, groupBounds);
     }
     if (tag === 'text' && svgelement.getAttribute('font-size') === '13') {
         // Exclude bold text: it's a group keyword/label, not a message
-        if (svgelement.getAttribute('font-weight') === 'bold') {
+        if (isBold(svgelement)) {
             return false;
         }
         // Exclude note text. Each note line is a separate <text> element;
@@ -475,7 +474,7 @@ function checkIfGroupBox(svgelement) {
 // Identifies the group's keyword/label text (e.g. "alt", "loop", "[Label]")
 function checkIfGroupHeaderText(svgelement) {
     return (svgelement.tagName.toLowerCase() === 'text') &&
-        (svgelement.getAttribute('font-weight') === 'bold') &&
+        isBold(svgelement) &&
         (svgelement.getAttribute('font-size') === '13' || svgelement.getAttribute('font-size') === '11');
 }
 
@@ -749,7 +748,7 @@ function isNoteText(svgelement) {
     let prev = svgelement.previousElementSibling;
     while (prev && prev.tagName.toLowerCase() === 'text' &&
            prev.getAttribute('font-size') === '13' &&
-           prev.getAttribute('font-weight') !== 'bold') {
+           !isBold(prev)) {
         prev = prev.previousElementSibling;
     }
     if (!prev) return false;

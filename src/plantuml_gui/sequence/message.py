@@ -27,6 +27,7 @@ from typing import Dict, List
 
 from pyquery import PyQuery as Pq
 
+from ..shared.svg_style import is_bold
 from .classes import Diagram, Participant, find_arrow
 from .insertion import find_insertion_index
 from .util import (
@@ -118,7 +119,9 @@ def _is_continuation_text(element: Pq) -> bool:
     """
     if element[0].tag != "text":
         return False
-    return element.attr("font-size") == "13" and element.attr("font-weight") != "bold"
+    return element.attr("font-size") == "13" and not is_bold(
+        element.attr("font-weight")
+    )
 
 
 def index_of_clicked_message(svg: str, svgelement: str) -> int:
