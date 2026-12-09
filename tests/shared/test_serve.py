@@ -357,18 +357,20 @@ def test_webview_page_only_links_files_that_exist(webview_app):
 def test_webview_page_loads_the_scripts_in_the_order_they_depend_on(webview_app):
     """The invariant the whole page rests on. jQuery before Bootstrap, which
     requires it; editorShim before script.js, which dereferences `ace` at load
-    time and would throw mid-parse; webviewInit last, because it assigns
+    time and would throw mid-parse; svg-style.js before the app scripts, whose
+    element classifiers call it; webviewInit last, because it assigns
     script.js's top-level `let editor`."""
     order = [
         local_path(src) or src for src in script_sources(webview_page(webview_app))
     ]
 
     assert order[: len(VENDOR_SCRIPTS)] == VENDOR_SCRIPTS
-    assert order[len(VENDOR_SCRIPTS) : len(VENDOR_SCRIPTS) + 2] == [
+    assert order[len(VENDOR_SCRIPTS) : len(VENDOR_SCRIPTS) + 4] == [
         "static/vscode/fetchShim.js",
         "static/vscode/editorShim.js",
+        "static/svg-style.js",
+        "static/script.js",
     ]
-    assert order[len(VENDOR_SCRIPTS) + 2] == "static/script.js"
     assert order[-1] == "static/vscode/webviewInit.js"
 
 
