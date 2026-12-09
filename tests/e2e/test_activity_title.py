@@ -55,10 +55,10 @@ def _load_activity_with_title(page, retries=12, wait_ms=2500):
                 if (!svg) return false;
                 const hasTitleText = Array.from(svg.querySelectorAll('text')).some(
                     t => t.getAttribute('font-size') === '14'
-                        && t.getAttribute('font-weight') === 'bold'
+                        && isBold(t)
                 );
                 const hasTitleRect = Array.from(svg.querySelectorAll('rect')).some(
-                    r => (r.getAttribute('style') || '').includes('#00000000')
+                    r => styleHas(r, {stroke: '#00000000'})
                 );
                 return hasTitleText || hasTitleRect;
             }"""
@@ -78,9 +78,9 @@ def _title_center(page):
             const svg = document.querySelector('#colb svg');
             const el = Array.from(svg.querySelectorAll('text')).find(
                 t => t.getAttribute('font-size') === '14'
-                    && t.getAttribute('font-weight') === 'bold'
+                    && isBold(t)
             ) || Array.from(svg.querySelectorAll('rect')).find(
-                r => (r.getAttribute('style') || '').includes('#00000000')
+                r => styleHas(r, {stroke: '#00000000'})
             );
             if (!el) return null;
             const b = el.getBoundingClientRect();

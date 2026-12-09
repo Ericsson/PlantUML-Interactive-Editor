@@ -179,12 +179,12 @@ function toggleLifelineMenuItems(hasLifeline) {
 }
 
 // Show the "Delete activation bar" item if the right-clicked target is an
-// activation bar (rect with stroke-width:1.0; headers use 0.5, the background a
+// activation bar (rect with stroke-width 1; headers use 0.5, the background a
 // transparent stroke), and remember the bar for the delete request.
 function toggleActivationDeleteItem(target) {
     const onBar = target && target.tagName &&
         target.tagName.toLowerCase() === 'rect' &&
-        (target.getAttribute('style') || '').includes('stroke:#181818;stroke-width:1.0');
+        styleHas(target, {stroke: '#181818', 'stroke-width': 1});
     const item = document.getElementById('seq-deleteActivation-item');
     const divider = document.getElementById('seq-deleteActivation-divider');
     if (onBar) lastclickedsvgelement = target;
