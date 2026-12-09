@@ -14,6 +14,15 @@ The element modules follow the same general pattern for handling user interactio
 
 5. **Return modified puml** — Join the lines back with `"\n"` and return as plain text.
 
+## Matching Styles and Bold Text
+
+Classifiers often identify a shape by its `style` attribute or text by `font-weight`. Never compare these as strings: PlantUML 1.2026 writes `stroke-width:1` where older versions write `1.0`, adds `stroke-linejoin:...` to polygons, and writes bold as `700`. Use the helpers, which compare values:
+
+- Python (`shared/svg_style.py`): `style_has(style, stroke="#181818", stroke_width=1)`, `is_bold(font_weight)`
+- JavaScript (`static/svg-style.js`): `styleHas(el, {'stroke-width': 1})`, `isBold(el)`
+
+Test new classifiers on a real render (not only hand-written SVG) so they run against both PlantUML formats; see "Testing against another PlantUML version" in `setup.md`.
+
 ## Walkthrough: `shared/title.py`
 
 Title is the simplest module because there is at most one title block, so no SVG parsing or counting is needed.

@@ -34,8 +34,6 @@ Only a quoted declaration can hold a line break -- PlantUML rejects `participant
 a\\nb` outright -- so these cases all involve an aliased or quoted name.
 """
 
-import re
-
 from flask import json
 from plantuml_gui.sequence.classes import (
     Diagram,
@@ -46,6 +44,7 @@ from plantuml_gui.sequence.classes import (
 )
 from plantuml_gui.shared.render import _create_svg_from_uml
 from pyquery import PyQuery as Pq
+from svg_testing import svg_g
 
 # The reported diagram: a two-line displayed name, an alias, and a message.
 MULTILINE_PUML = """@startuml
@@ -56,8 +55,7 @@ ab -> ac: m
 
 
 def extract_g_element(svg_string):
-    match = re.search(r"<g>(.*?)</g>", svg_string, re.DOTALL)
-    return f"<g>{match.group(1)}</g>" if match else None
+    return svg_g(svg_string)
 
 
 def render(puml):

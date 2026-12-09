@@ -24,20 +24,16 @@
 
 """Tests for sequence diagram participant routes."""
 
-import re
-
 from flask import json
 from plantuml_gui.sequence.classes import is_participant_rect
 from plantuml_gui.sequence.participant import _next_participant_number
 from plantuml_gui.shared.render import _create_svg_from_uml
 from pyquery import PyQuery as Pq
+from svg_testing import svg_g
 
 
 def extract_g_element(svg_string):
-    match = re.search(r"<g>(.*?)</g>", svg_string, re.DOTALL)
-    if match:
-        return f"<g>{match.group(1)}</g>"
-    return None
+    return svg_g(svg_string)
 
 
 def extract_participant_rect(svg_string, index=0):

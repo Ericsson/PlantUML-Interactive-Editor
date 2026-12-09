@@ -2247,8 +2247,8 @@ async function setHandlersForActivityDiagram(pumlcontent, element, renderId) {
                 const previousElement = svgelements[index].parentElement;
                 if (
                     (!previousElement || previousElement.tagName.toLowerCase() !== 'a') &&
-                    (svgelements[index - 1].getAttribute('style') !== "stroke:#000000;stroke-width:1.5;") &&
-                    (svgelements[index - 1].getAttribute('style') !== "stroke:#181818;stroke-width:1.0;")
+                    !styleHas(svgelements[index - 1], {stroke: '#000000', 'stroke-width': 1.5}) &&
+                    !styleHas(svgelements[index - 1], {stroke: '#181818', 'stroke-width': 1})
                 ) {
                     // We remove the pointer event for text elements unless its an arrow label, clickable link, group label or the title
                     svgelements[index].style.pointerEvents = 'none';
@@ -2337,7 +2337,7 @@ function checkIfCorrectPoly(svgelements, index) {
         svgelements[index].tagName.toLowerCase() === 'polygon' &&
         svgelements[index + 1] &&
         ['text', 'a'].includes(svgelements[index + 1].tagName.toLowerCase()) && // Corrected this line
-        svgelements[index].getAttribute('style') === "stroke:#181818;stroke-width:0.5;" // Ensure the style matches exactly
+        styleHas(svgelements[index], {stroke: '#181818', 'stroke-width': 0.5})
     );
 }
 
@@ -2366,7 +2366,7 @@ function checkIfMergePoly(svgelements, index) {
 
 
     return (svgelements[index].tagName.toLowerCase() === 'polygon' && uniqueTuples.length != 6 &&
-        svgelements[index].getAttribute('style') == "stroke:#181818;stroke-width:0.5;")
+        styleHas(svgelements[index], {stroke: '#181818', 'stroke-width': 0.5}))
     // match on style and length of points to only match on the cube polygon at end of merge
 }
 
@@ -2450,7 +2450,7 @@ function checkIfArrowLabel(svgelements, index) {
     if (index > 0 && svgelements[index].tagName.toLowerCase() === 'text') {
         let previousElement = svgelements[index - 1];
         if (previousElement.tagName.toLowerCase() === 'polygon' &&
-            (previousElement.getAttribute('style')?.includes('stroke-width:1.0'))) {
+            styleHas(previousElement, {'stroke-width': 1})) {
             return true;
         }
     }

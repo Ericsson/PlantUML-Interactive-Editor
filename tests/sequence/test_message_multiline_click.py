@@ -31,8 +31,6 @@ unmatched element must be a safe no-op, never a silent wrong-message edit/delete
 ``messages[-2]``, deleting an unrelated message).
 """
 
-import re
-
 from plantuml_gui.sequence.message import (
     delete_message,
     edit_message_text,
@@ -41,6 +39,7 @@ from plantuml_gui.sequence.message import (
 )
 from plantuml_gui.shared.render import _create_svg_from_uml
 from pyquery import PyQuery as Pq
+from svg_testing import svg_inner
 
 # m2 has multi-line text; several messages follow so messages[-2] is a distinct,
 # recognizable line (the old bug deleted this one for any unmatched element).
@@ -59,7 +58,7 @@ Alice -> Alice: last
 
 def _inner(puml):
     svg = _create_svg_from_uml(puml)
-    return re.search(r"<g>(.*)</g>", svg, re.DOTALL).group(1)
+    return svg_inner(svg)
 
 
 def _text_element(inner, contains):

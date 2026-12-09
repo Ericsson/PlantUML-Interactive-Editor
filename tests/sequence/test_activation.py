@@ -24,18 +24,18 @@
 
 """Tests for sequence diagram activation bars (activate/deactivate/destroy)."""
 
-import re
-
 from flask import json
 from plantuml_gui.sequence.activation import add_activation, delete_activation
 from plantuml_gui.shared.render import _create_svg_from_uml
+from plantuml_gui.shared.svg_style import style_has
 from pyquery import PyQuery as Pq
+from svg_testing import svg_inner
 
 
 def _svg_g(puml):
     """Render puml and return the inner HTML of the <g> element."""
     full = _create_svg_from_uml(puml)
-    return re.search(r"<g>(.*?)</g>", full, re.DOTALL).group(1)
+    return svg_inner(full)
 
 
 def _activation_rects(svg_inner):
@@ -44,7 +44,7 @@ def _activation_rects(svg_inner):
     seen = set()
     rects = []
     for rect in d("rect").items():
-        if "stroke:#181818;stroke-width:1.0" not in (rect.attr("style") or ""):
+        if not style_has(rect.attr("style"), stroke="#181818", stroke_width=1):
             continue
         x = float(rect.attr("x"))
         y = float(rect.attr("y"))
@@ -178,7 +178,7 @@ alice -> bob: m3
         from plantuml_gui.shared.render import _create_svg_from_uml
 
         full = _create_svg_from_uml(self.PUML_WITH_BAR)
-        return re.search(r"<g>(.*?)</g>", full, re.DOTALL).group(1)
+        return svg_inner(full)
 
     def test_get_message_positions_with_bar(self):
         from plantuml_gui.sequence.message import get_message_positions

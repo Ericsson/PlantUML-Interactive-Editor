@@ -33,12 +33,11 @@ Renaming a participant to a name with spaces now generates exactly that kind of
 declaration, so these are the operations a user reaches for immediately after.
 """
 
-import re
-
 from flask import json
 from plantuml_gui.sequence.classes import is_participant_rect
 from plantuml_gui.shared.render import _create_svg_from_uml
 from pyquery import PyQuery as Pq
+from svg_testing import svg_g
 
 # One aliased participant whose displayed name contains a space, plus a plain
 # one to interact with.
@@ -50,8 +49,7 @@ SpaceRoom -> Bob: hi
 
 
 def extract_g_element(svg_string):
-    match = re.search(r"<g>(.*?)</g>", svg_string, re.DOTALL)
-    return f"<g>{match.group(1)}</g>" if match else None
+    return svg_g(svg_string)
 
 
 def render(puml):

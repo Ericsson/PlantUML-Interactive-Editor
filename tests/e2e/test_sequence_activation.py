@@ -255,8 +255,7 @@ class TestDeleteActivationFlow:
         # diagram until its activation bar is stably present (past the one-time
         # demo render), which makes this robust regardless of render timing.
         bar_present = """() => Array.from(document.querySelectorAll('#colb g rect'))
-            .some(r => (r.getAttribute('style') || '')
-                .includes('stroke:#181818;stroke-width:1.0')
+            .some(r => styleHas(r, {stroke: '#181818', 'stroke-width': 1})
                 && parseFloat(r.getAttribute('x')) < 200)"""
         for _ in range(12):
             page.evaluate("""() => {
@@ -275,7 +274,7 @@ class TestDeleteActivationFlow:
         # it bubbles to the background handler (which detects the bar target).
         return page.evaluate("""() => {
             const bar = Array.from(document.querySelectorAll('#colb g rect'))
-                .find(r => (r.getAttribute('style') || '').includes('stroke:#181818;stroke-width:1.0'));
+                .find(r => styleHas(r, {stroke: '#181818', 'stroke-width': 1}));
             if (!bar) return false;
             const svg = document.querySelector('#colb svg');
             const x = parseFloat(bar.getAttribute('x'))

@@ -24,8 +24,6 @@
 
 """Multi-page (``newpage``) sequence diagrams: page model, masking, routes."""
 
-import re
-
 import pytest
 from flask import json
 from plantuml_gui.sequence.classes import is_message_line
@@ -39,6 +37,7 @@ from plantuml_gui.sequence.pages import (
 from plantuml_gui.sequence.util import iter_note_shapes, note_regions
 from plantuml_gui.shared.render import _create_svg_from_uml
 from pyquery import PyQuery as Pq
+from svg_testing import svg_inner
 
 # Line indexes are referenced by the tests below; keep them in sync.
 THREE_PAGES = """@startuml
@@ -62,9 +61,7 @@ LINES = THREE_PAGES.splitlines()
 
 
 def _g_inner(svg: str) -> str:
-    match = re.search(r"<g>(.*)</g>", svg, re.DOTALL)
-    assert match, svg
-    return match.group(1)
+    return svg_inner(svg)
 
 
 def _page_svg(puml: str, page: int) -> str:
@@ -195,8 +192,9 @@ class TestRenderRoutes:
 
     def test_render_selected_page(self, client):
         body = _post(client, "/render", plantuml=THREE_PAGES, page=1).data.decode()
+        # Page content only: PlantUML <= 1.2024 also draws the "newpage Second"
+        # title on the page, >= 1.2026 does not.
         assert ">p2m1<" in body and ">p1m1<" not in body
-        assert ">Second<" in body
 
     def test_render_clamps_out_of_range_page(self, client):
         body = _post(client, "/render", plantuml=THREE_PAGES, page=7).data.decode()

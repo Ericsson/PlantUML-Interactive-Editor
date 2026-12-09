@@ -29,19 +29,15 @@ structure (tag name and path/point count), regardless of fill color,
 across the placements PlantUML supports for all three note types.
 """
 
-import re
-
 from plantuml_gui.sequence.util import classify_note_shape, iter_note_shapes
 from plantuml_gui.shared.render import _create_svg_from_uml
 from pyquery import PyQuery as Pq
+from svg_testing import svg_inner
 
 
 def extract_g_inner(svg_string):
     """Extract the innerHTML of the <g> element from full SVG."""
-    match = re.search(r"<g>(.*?)</g>", svg_string, re.DOTALL)
-    if match:
-        return match.group(1)
-    return None
+    return svg_inner(svg_string)
 
 
 def shapes_in_document_order(svg):
