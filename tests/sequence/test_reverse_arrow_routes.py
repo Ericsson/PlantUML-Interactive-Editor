@@ -36,9 +36,8 @@ avoiding the browser render-race flakiness a live_server probe would add, while
 still exercising the full backend request path against real teoz-rendered SVG.
 """
 
-import re
-
 from pyquery import PyQuery as Pq
+from svg_testing import svg_inner
 
 # The exact diagram from the bug report.
 PUML = """@startuml
@@ -81,7 +80,7 @@ def _render_inner(client):
     """Render PUML via /render and return the top-level <g> innerHTML."""
     resp = client.post("/render", json={"plantuml": PUML})
     svg = resp.data.decode("utf-8")
-    return re.search(r"<g>(.*)</g>", svg, re.DOTALL).group(1)
+    return svg_inner(svg)
 
 
 def _nth_message_text_element(svg_inner, message_index):

@@ -30,13 +30,15 @@ them: index.html and webview.html.
 served from the same origin as the files. Absolute for the webview, whose page
 origin is vscode-webview:// and where a relative src would resolve to nothing.
 
-Order is load-bearing: script.js declares the `let editor` binding and the
+Order is load-bearing: svg-style.js comes first because every element
+classifier uses its helpers; script.js declares the `let editor` binding and the
 render pipeline the rest hang off, and activity.js registers handlers that
 assume both. Deliberately excludes static/mode-plantuml.js -- that is Ace's
 syntax mode, loaded by Ace itself.
 -->
 
 {% macro app_scripts(prefix, hash) -%}
+<script src="{{ prefix }}static/svg-style.js?v={{ hash }}"></script>
 <script src="{{ prefix }}static/script.js?v={{ hash }}"></script>
 <script src="{{ prefix }}static/title.js?v={{ hash }}"></script>
 <script src="{{ prefix }}static/hover-highlight.js?v={{ hash }}"></script>

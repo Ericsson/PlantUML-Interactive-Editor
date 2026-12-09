@@ -29,7 +29,6 @@ by a bold ``[label]`` text if it has a label.
 """
 
 import json
-import re
 from functools import lru_cache
 
 import pytest
@@ -48,7 +47,9 @@ from plantuml_gui.sequence.message import (
     index_of_clicked_message,
 )
 from plantuml_gui.shared.render import _create_svg_from_uml
+from plantuml_gui.shared.svg_style import style_has
 from pyquery import PyQuery as Pq
+from svg_testing import svg_inner
 
 # Line indexes:
 #   3 alt success | 4 m1 | 5 else failure | 6 m2 | 7 else | 8 m3 | 9 end
@@ -83,9 +84,7 @@ end
 @lru_cache(maxsize=None)
 def _svg(puml, page=0):
     """Inner markup of the rendered <g>. Cached: each render runs the JAR."""
-    match = re.search(r"<g>(.*)</g>", _create_svg_from_uml(puml, page), re.DOTALL)
-    assert match
-    return match.group(1)
+    return svg_inner(_create_svg_from_uml(puml, page))
 
 
 def _else_separators(svg):
@@ -111,7 +110,7 @@ class TestElseSvgMarkup:
             assert float(line.attr("x1")) == box_x
             assert float(line.attr("x2")) == box_right
             assert line.attr("y1") == line.attr("y2")
-            assert "stroke-width:1.0" in line.attr("style")
+            assert style_has(line.attr("style"), stroke_width=1)
 
 
 class TestMessageDetectionWithElse:
