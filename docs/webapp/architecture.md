@@ -21,6 +21,7 @@ The Flask app is stateless. There is no database or session storage. Diagram sta
 ## Layer 3: Rendering Pipeline
 
 - `shared/render.py` — Invokes the PlantUML JAR via `subprocess.run` to produce SVG or PNG output. The JAR path comes from the `PLANTUML_JAR` environment variable (loaded from `.env` by python-dotenv). Command: `java -DPLANTUML_LIMIT_SIZE=16384 -jar $PLANTUML_JAR -pipe -tsvg`.
+- `shared/svg_style.py` — `style_has` and `is_bold`: compare SVG style and font-weight values across PlantUML versions (see "Matching Styles and Bold Text" in `element_pattern.md`).
 - `shared/puml_encoder.py` — Encodes puml text into a URL-safe string (zlib compress → base64 → custom alphabet translation) and decodes it back. Used for sharing diagrams via the browser address bar.
 
 ## Layer 4: Element Modules
@@ -76,6 +77,7 @@ Shared modules (`shared/`):
 - `static/activity.js` — Event listeners and fetch calls for all activity diagram interactions (edit, delete, add, detach, context menus for activities, if-statements, ellipses, forks, notes, groups, merges, whiles, connectors, arrows). Also owns the activity side of the editor→diagram hover highlighting: hoverable elements are registered per type during handler setup, joined by ordinal with the row tables from `/getActivityPositions`, and highlighted/restored through the shared `hover-highlight.js` core via `highlightActivityForRow`/`resetActivityHighlight`.
 - `static/hover-highlight.js` — Shared editor→diagram hover-highlight core used by both `activity.js` and `sequence-operations.js`: pure functions over a per-diagram row map and active-highlight list (`registerHoverRow`, `highlightHoverRow`, `clearHoverHighlight`, `findActiveHighlight`) plus the `attributeHighlight`/`stylePropertyHighlight` style factories. Also owns the editor-side dispatch (`initEditorHoverHighlighting` wires the editor hover/leave listeners; `highlightEditorRow`/`resetEditorHighlight` route the current row to the active diagram type).
 - `static/title.js` — Shared diagram-title editing (double-click to edit, modal, edit/delete wiring), used by `activity.js` and `sequence-operations.js`.
+- `static/svg-style.js` — `styleHas` and `isBold`, the frontend mirror of `shared/svg_style.py`. Loaded before the other app scripts.
 - `static/diagram-toolbar.js` — Pan and zoom for the diagram and the zoom buttons; loaded by both `index.html` and `webview.html`. The PNG button is wired by each page separately.
 - `static/sequence-operations.js` — Sequence participant operations (add/rename/delete) and the orchestration of the sequence interactions below.
 - `static/sequence-message.js` — Add-message interaction (hover, ghost arrow, modal).

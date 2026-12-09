@@ -39,6 +39,7 @@ uv run pre-commit install -t pre-commit -t pre-push
 uv run pytest                                      # Python tests
 uv run python -m pytest --cov --cov-report=html    # Python tests with coverage
 uv run pytest tests/e2e/                           # JavaScript (Playwright end-to-end) tests
+PLANTUML_JAR_TEST=/path/to/plantuml.jar uv run pytest   # against another PlantUML version
 ```
 
 ## Before opening a pull request

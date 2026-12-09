@@ -15,6 +15,13 @@ jobs:
     strategy:
       matrix:
         python-version: ["3.10", "3.11", "3.12", "3.13"]
+        # PlantUML changed its SVG output format in 1.2026 (number formatting,
+        # nested <g>, bold as 700); test both formats. The old format only on
+        # one Python version, to keep the job count down.
+        plantuml-version: ["1.2026.6"]
+        include:
+          - python-version: "3.12"
+            plantuml-version: "1.2024.7"
 
     steps:
     - name: Check out code
@@ -31,10 +38,9 @@ jobs:
         distribution: 'temurin'
         java-version: '21'  # PlantUML requires Java; set up a compatible Java version.
 
-    - name: Download latest PlantUML release
+    - name: Download PlantUML ${{ matrix.plantuml-version }}
       run: |
-        # Fetch the latest PlantUML release URL from GitHub API
-        curl -L -o plantuml.jar https://github.com/plantuml/plantuml/releases/download/v1.2024.7/plantuml-mit-1.2024.7.jar
+        curl -fL -o plantuml.jar "https://github.com/plantuml/plantuml/releases/download/v${{ matrix.plantuml-version }}/plantuml-mit-${{ matrix.plantuml-version }}.jar"
 
     - name: Create .env file for PlantUML
       run: |

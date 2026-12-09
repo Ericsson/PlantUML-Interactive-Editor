@@ -6,7 +6,7 @@ Developer setup notes for the PlantUML Interactive Editor.
 
 - Python 3.10 or newer
 - Java runtime (required to run the PlantUML JAR)
-- PlantUML JAR file (download from https://plantuml.com/starting)
+- PlantUML JAR file (download from https://plantuml.com/starting). Both the SVG format of PlantUML up to 1.2024 and the one from 1.2026 are supported; CI tests 1.2024.7 and 1.2026.6.
 - uv (for dev dependency management)
 
 ## Loading Python
@@ -52,6 +52,14 @@ PLANTUML_JAR="/path/to/plantuml.jar"
 ```
 
 The `PLANTUML_JAR` variable must point to your local PlantUML JAR file. This is loaded by `python-dotenv` at import time in `shared/render.py`.
+
+## Testing against another PlantUML version
+
+`.env` overrides a `PLANTUML_JAR` set in the shell, so to run the tests with another jar use `PLANTUML_JAR_TEST` (applied in `tests/conftest.py`):
+
+```
+PLANTUML_JAR_TEST=/path/to/plantuml-1.2026.6.jar uv run pytest
+```
 
 ## Running the App
 
