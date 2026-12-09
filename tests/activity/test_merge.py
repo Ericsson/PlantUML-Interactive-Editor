@@ -25,6 +25,12 @@
 """Tests for merge point element routes."""
 
 from flask import json
+from plantuml_gui.activity.classes import PolyElement
+from plantuml_gui.activity.merge import index_of_clicked_merge
+from plantuml_gui.shared.render import _create_svg_from_uml
+from plantuml_gui.shared.svg_style import style_has
+from pyquery import PyQuery as Pq
+from svg_testing import svg_inner
 
 
 class TestAppRoutesMerge:
@@ -268,3 +274,34 @@ endif
 :Activity;
 @enduml"""
             assert response.data.decode("utf-8") == expected_result
+
+
+class TestIndexOfClickedMergeRendered:
+    """Merge detection on a real render, so it runs against whichever PlantUML
+    jar the suite uses (PLANTUML_JAR_TEST). The hand-written SVGs above only
+    cover the format they were captured from."""
+
+    PUML = """@startuml
+start
+if (c?) then (yes)
+  :a;
+else (no)
+  :b;
+endif
+switch (s)
+case (1)
+  :c;
+endswitch
+stop
+@enduml"""
+
+    def test_each_merge_polygon_maps_to_its_ordinal(self):
+        svg = svg_inner(_create_svg_from_uml(self.PUML))
+        merges = []
+        for poly in Pq(svg)("polygon").items():
+            poly_svg = str(poly)[:-2] + "></polygon>"
+            if PolyElement.from_svg(poly_svg).is_merge() and style_has(
+                poly.attr("style"), stroke_width=0.5
+            ):
+                merges.append(index_of_clicked_merge(svg, poly_svg))
+        assert merges == [1, 2]
