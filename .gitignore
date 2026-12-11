@@ -4,3 +4,4 @@ __pycache__
 .vscode
 .coverage
 .env
+VISIT_TRACKING.local.md
