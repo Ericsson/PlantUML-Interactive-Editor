@@ -27,6 +27,7 @@ from typing import Dict, List
 
 from pyquery import PyQuery as Pq
 
+from ..shared.svg_style import style_has
 from .classes import Diagram, is_participant_rect
 from .rename import message_involves, rename_participant
 from .util import note_regions
@@ -139,8 +140,7 @@ def get_participant_positions(puml: str, svg: str) -> List[Dict[str, object]]:
     # Extract lifeline vertical bounds from dashed lines
     lifeline_bounds: Dict[float, Dict[str, float]] = {}
     for line in d("line").items():
-        style = line.attr("style") or ""
-        if "stroke-dasharray:5.0,5.0" in style:
+        if style_has(line.attr("style"), stroke_dasharray="5,5"):
             x = float(line.attr("x1"))
             lifeline_bounds[x] = {
                 "yTop": float(line.attr("y1")),

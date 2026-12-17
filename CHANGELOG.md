@@ -8,12 +8,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### External
 
+- Fixed interactive editing with PlantUML 1.2026 (e.g. lifeline hover and context menu, title editing). Older versions still work.
 - The **New** menu now has **Activity Diagram** and **Sequence Diagram** entries that start a minimal diagram of that type, so the matching menus are available from the start.
 - Updated the sequence-diagram demo
 - Fixed adding a sequence-diagram message or note below the last message of a group: it was placed after the group instead of inside it. Clicking inside a group's box now always adds inside the group (and in the branch you clicked, around `else` lines), and clicking above a group adds before it.
 - Redesigned the Help (`?`) modal. It now opens on a Getting started tab that walks through building an activity diagram and a sequence diagram, each with an animation and numbered steps beside it. The usage tips moved to a Mouse & keyboard tab, grouped by editing, moving around, code and diagram, and sharing. The documentation links and support contacts moved to a Docs & support tab, which also links to the list of supported features.
 
 ### Internal
+
+- Element classifiers compare style and font-weight values with the new `style_has`/`styleHas` and `is_bold`/`isBold` (`shared/svg_style.py`, `static/svg-style.js`) instead of strings.
+
+- Tests can pick the PlantUML jar with `PLANTUML_JAR_TEST`; CI runs on 1.2026.6 and 1.2024.7.
 
 - Restructured the developer docs for agents: `docs/webapp/` holds the web app docs, and `docs/extension.md` is split into topic files in `docs/extension/` (section text unchanged). Two new Kiro skills, `webapp-docs` and `extension-docs`, index them so an agent reads only the doc a task needs. `.kiro/steering/tech.md` now covers the extension's stack and commands.
 

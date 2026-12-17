@@ -24,6 +24,7 @@
 
 from pyquery import PyQuery as Pq  # pragma: no cover
 
+from ..shared.svg_style import style_has
 from .classes import PolyElement
 
 
@@ -44,7 +45,7 @@ def index_of_clicked_merge(svg, clickedelement):
         poly_svg = poly_svg[:-2] + "></polygon>"
         poly_obj = PolyElement.from_svg(poly_svg)
         if (
-            poly[0].get("style") == "stroke:#181818;stroke-width:0.5;"
+            style_has(poly[0].get("style"), stroke="#181818", stroke_width=0.5)
             and poly_obj.is_merge()
         ):
             count += 1
