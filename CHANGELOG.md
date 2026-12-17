@@ -16,6 +16,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Internal
 
+- Added opt-in, anonymous visit counting (`shared/visits.py`), off unless configured.
+
 - Element classifiers compare style and font-weight values with the new `style_has`/`styleHas` and `is_bold`/`isBold` (`shared/svg_style.py`, `static/svg-style.js`) instead of strings.
 
 - Tests can pick the PlantUML jar with `PLANTUML_JAR_TEST`; CI runs on 1.2026.6 and 1.2024.7.
