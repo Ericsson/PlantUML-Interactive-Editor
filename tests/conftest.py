@@ -22,9 +22,19 @@
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
 
+import os
+
 import pytest
 from _pytest.assertion import truncate
 from plantuml_gui.app import app
+
+# Run the suite against a specific PlantUML jar, e.g. to check both SVG formats
+# (<= 1.2024 and >= 1.2026):  PLANTUML_JAR_TEST=/path/to/plantuml.jar pytest
+# PLANTUML_JAR itself can't be used for this: shared.render loads .env with
+# override=True at import time, replacing it. Render reads os.environ per call,
+# so setting it here, after that import, wins (the same trick serve.py uses).
+if os.environ.get("PLANTUML_JAR_TEST"):
+    os.environ["PLANTUML_JAR"] = os.environ["PLANTUML_JAR_TEST"]
 
 truncate.DEFAULT_MAX_LINES = 9999
 truncate.DEFAULT_MAX_CHARS = 9999

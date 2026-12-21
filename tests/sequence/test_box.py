@@ -28,8 +28,6 @@ These render real PlantUML SVG (like the group tests) so the classifier is
 validated against the actual renderer output rather than hand-written rects.
 """
 
-import re
-
 import pytest
 from flask import json
 from plantuml_gui.sequence.box import (
@@ -48,6 +46,7 @@ from plantuml_gui.sequence.classes import (
 from plantuml_gui.sequence.positions import get_sequence_positions
 from plantuml_gui.shared.render import _create_svg_from_uml
 from pyquery import PyQuery as Pq
+from svg_testing import svg_inner
 
 
 def _g_inner(puml):
@@ -56,9 +55,7 @@ def _g_inner(puml):
     The full SVG carries an XML encoding declaration that lxml refuses; the
     <g> inner content holds every rect/text we classify.
     """
-    match = re.search(r"<g>(.*?)</g>", _create_svg_from_uml(puml), re.DOTALL)
-    assert match, "expected a <g> element in the rendered SVG"
-    return match.group(1)
+    return svg_inner(_create_svg_from_uml(puml))
 
 
 def _svg_of(puml):

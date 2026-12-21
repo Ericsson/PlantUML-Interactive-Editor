@@ -33,8 +33,6 @@ These use the real PlantUML render (including ``!pragma teoz true``) so the
 alignment is validated against the exact SVG the app parses at runtime.
 """
 
-import re
-
 import pytest
 from plantuml_gui.sequence.classes import Diagram, is_message_line
 from plantuml_gui.sequence.message import (
@@ -44,6 +42,7 @@ from plantuml_gui.sequence.message import (
 from plantuml_gui.sequence.note import add_note
 from plantuml_gui.shared.render import _create_svg_from_uml
 from pyquery import PyQuery as Pq
+from svg_testing import svg_inner
 
 # A diagram exercising every arrow direction the SVG parser counts: reverse
 # (``<-``), forward (``->``), colored reverse/forward (``<[#red]-`` /
@@ -86,7 +85,7 @@ def _svg_inner(puml):
     ``<g>`` innerHTML), so parsing matches runtime behavior.
     """
     svg = _create_svg_from_uml(puml)
-    return re.search(r"<g>(.*)</g>", svg, re.DOTALL).group(1)
+    return svg_inner(svg)
 
 
 def _nth_message_element(svg_inner, message_index):

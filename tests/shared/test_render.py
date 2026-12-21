@@ -24,17 +24,14 @@
 
 """Tests for SVG/PNG rendering and PlantUML URL encoding/decoding."""
 
-import re
 import struct
 
 from flask import json
+from svg_testing import svg_g
 
 
 def extract_g_element(svg_string):
-    match = re.search(r"<g>(.*?)</g>", svg_string, re.DOTALL)
-    if match:
-        return f"<g>{match.group(1)}</g>"
-    return None
+    return svg_g(svg_string)
 
 
 def _png_size(png_bytes):

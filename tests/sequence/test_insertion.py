@@ -28,8 +28,6 @@ Regression: a message added below a group's last message, but still inside
 the group's box, was inserted after the group's 'end' (outside the group).
 """
 
-import re
-
 import pytest
 from flask import json
 from plantuml_gui.sequence.classes import Diagram
@@ -38,12 +36,11 @@ from plantuml_gui.sequence.message import add_message
 from plantuml_gui.sequence.note import add_note
 from plantuml_gui.sequence.pages import current_page_end, mask_other_pages
 from plantuml_gui.shared.render import _create_svg_from_uml
+from svg_testing import svg_inner
 
 
 def _svg(puml: str, page: int = 0) -> str:
-    match = re.search(r"<g>(.*)</g>", _create_svg_from_uml(puml, page), re.DOTALL)
-    assert match
-    return match.group(1)
+    return svg_inner(_create_svg_from_uml(puml, page))
 
 
 def _box(svg: str, n: int = 0) -> tuple[float, float]:

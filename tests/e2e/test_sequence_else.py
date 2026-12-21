@@ -9,6 +9,7 @@
 import json
 
 import pytest
+from plantuml_gui.shared.svg_style import style_has
 
 # m2 is styled exactly like an else separator.
 ALT_ELSE_PUML = """@startuml
@@ -29,7 +30,7 @@ _PROBE = """() => {
     const all = g.querySelectorAll('*');
     const bounds = groupBoxBounds(all);
     const dashed = Array.from(g.querySelectorAll('line')).filter(l =>
-        (l.getAttribute('style') || '').includes('stroke-width:1.0;stroke-dasharray'));
+        styleHas(l, {'stroke-width': 1}) && 'stroke-dasharray' in parseStyle(l.getAttribute('style')));
     const box = bounds[0];
     const isFullWidth = l =>
         parseFloat(l.getAttribute('x1')) === box.x &&
@@ -73,10 +74,10 @@ class TestElseSeparatorDetection:
         assert result["separatorsRegistered"] == [False, False]
         assert result["labelAsMessage"] is False
 
-        # The look-alike message is still a message.
-        assert (
-            "stroke:#000000;stroke-width:1.0;stroke-dasharray:2.0,2.0;"
-            in (result["dashedMessageStyles"])
+        # The look-alike message (same style as a separator) is still a message.
+        assert any(
+            style_has(style, stroke="#000000", stroke_width=1, stroke_dasharray="2,2")
+            for style in result["dashedMessageStyles"]
         )
         assert result["dashedMessagesAsMessage"] == [True, True]
         assert result["dashedMessagesRegistered"] == [True, True]

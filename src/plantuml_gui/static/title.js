@@ -41,7 +41,7 @@
 function checkIfTitleRect(svgelements, index) {
     if (svgelements[index]) {
         return (svgelements[index].tagName.toLowerCase() === 'rect') && parseFloat(svgelements[index].getAttribute('height')) > 6 &&
-            (svgelements[index].getAttribute('style') == "stroke:#00000000;stroke-width:1.0;fill:none;")
+            styleHas(svgelements[index], {stroke: '#00000000', 'stroke-width': 1, fill: 'none'})
     }
 }
 
@@ -53,7 +53,7 @@ function checkIfTitleRect(svgelements, index) {
 function isTitleText(svgelement) {
     return !!svgelement && svgelement.tagName.toLowerCase() === 'text' &&
         svgelement.getAttribute('font-size') === '14' &&
-        svgelement.getAttribute('font-weight') === 'bold';
+        isBold(svgelement);
 }
 
 // Make a title element open the shared title modal on double-click.

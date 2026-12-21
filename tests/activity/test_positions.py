@@ -24,19 +24,15 @@
 
 """Tests for the activity positions map powering editor->diagram hover."""
 
-import re
-
 from flask import json
 from plantuml_gui.activity.positions import get_activity_positions
 from plantuml_gui.shared.render import _create_svg_from_uml
+from svg_testing import svg_inner
 
 
 def extract_g_inner(svg_string):
     """Extract the innerHTML of the <g> element from full SVG."""
-    match = re.search(r"<g>(.*?)</g>", svg_string, re.DOTALL)
-    if match:
-        return match.group(1)
-    return None
+    return svg_inner(svg_string)
 
 
 # Line indexes:
