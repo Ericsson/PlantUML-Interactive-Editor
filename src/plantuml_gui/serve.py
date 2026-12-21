@@ -56,6 +56,7 @@ from werkzeug.serving import make_server
 from .__about__ import __version__
 from .app import app
 from .shared.routes import PAGE_COUNT_HEADER, generate_static_js_hash
+from .shared.visits import VISIT_LOG_ENV
 
 # Line written to stdout once the port is known. The parent process scans
 # stdout for this exact prefix, so do not reformat it without updating
@@ -120,6 +121,18 @@ def apply_jar_override() -> None:
     jar = os.environ.get(JAR_ENV)
     if jar:
         os.environ["PLANTUML_JAR"] = jar
+
+
+def disable_visit_tracking() -> None:
+    """Make sure the sidecar never counts visits or writes a visit log.
+
+    Visit tracking is for the deployed browser web app. The sidecar serves the
+    same app, `/` included, and a repo-root .env (loaded with override=True by
+    `shared.render`) could set PLANTUML_VISIT_LOG behind the parent's back.
+    `shared.visits` reads the variable per request, so removing it here, after
+    `.app` has been imported, switches tracking off for the whole process.
+    """
+    os.environ.pop(VISIT_LOG_ENV, None)
 
 
 def install_cors(flask_app: Flask) -> None:
@@ -326,6 +339,7 @@ def install_webview_route(flask_app: Flask, token: str | None) -> None:
 
 def main() -> int:
     apply_jar_override()
+    disable_visit_tracking()
     check_jar()
     install_health_route(app)
     install_webview_route(app, os.environ.get(TOKEN_ENV))

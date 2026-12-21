@@ -27,7 +27,15 @@ import io
 import os
 from functools import lru_cache
 
-from flask import Blueprint, Response, jsonify, render_template, request, send_file
+from flask import (
+    Blueprint,
+    Response,
+    jsonify,
+    make_response,
+    render_template,
+    request,
+    send_file,
+)
 
 from ..__about__ import __version__
 from ..sequence.pages import clamp_page, page_count
@@ -35,6 +43,7 @@ from .parse_changelog import parse_changelog
 from .puml_encoder import plantuml_decode, plantuml_encode
 from .render import _create_png_from_uml, _create_svg_from_uml
 from .title import add_title, delete_title, edit_title_text, get_title_text
+from .visits import track_visit
 
 shared_bp = Blueprint(
     "shared",
@@ -74,9 +83,12 @@ def home():
     # Cache-busting hash covering all static JS files.
     file_hash = generate_static_js_hash()
     # pass hash to the template
-    return render_template(
-        "index.html", script_hash=file_hash, version=__version__
-    )  # pragma: no cover
+    response = make_response(
+        render_template("index.html", script_hash=file_hash, version=__version__)
+    )
+    # Only this page counts as a visit; see shared/visits.py.
+    track_visit(request, response)
+    return response
 
 
 # Response header carrying how many pages (``newpage``) the diagram has. The
