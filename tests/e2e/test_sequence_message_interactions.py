@@ -6,7 +6,17 @@
 
 """End-to-end probes for sequence message hover and context-menu behavior."""
 
+import pytest
+from playwright.sync_api import expect
+
+from .test_sequence_box import SETUP_BOX
 from .test_sequence_note_menu import _open_sequence_demo, _right_click_lifeline
+
+
+def _choose_arrow(page, entry):
+    """Pick an arrow from the open lifeline menu: "Add Message", then `entry`."""
+    page.click("#seq-addMessage")
+    page.click(entry)
 
 
 def _probe_message_interaction(page, mode):
@@ -360,7 +370,7 @@ class TestAddMessageColor:
     def test_add_message_with_color(self, app_url, page):
         _open_sequence_demo(page)
         _right_click_lifeline(page, lifeline_index=0)
-        page.click("#addMessageSolid")
+        _choose_arrow(page, "#addMessageSolid")
 
         # Click Bob's lifeline just below his header box (on-screen rect, so
         # panzoom's transform is already accounted for).
@@ -412,7 +422,7 @@ _TO_CLIENT_JS = """([x, y]) => {
 }"""
 
 
-class TestGhostMessageSnapsToClosestLifeline:
+class _WideDiagramHelpers:
     def _load_wide_diagram(self, page):
         # The default demo renders once on load and can clobber our diagram;
         # retry until the two lifelines and the one message are present.
@@ -435,22 +445,34 @@ class TestGhostMessageSnapsToClosestLifeline:
         cx, cy = page.evaluate(_TO_CLIENT_JS, [x, y])
         page.mouse.move(cx, cy)
 
-    def _enter_add_message_mode(self, page, alice):
+    def _enter_add_message_mode(self, page, alice, entry="#addMessageSolid"):
         mid_y = (alice["yTop"] + alice["yBottom"]) / 2
         cx, cy = page.evaluate(_TO_CLIENT_JS, [alice["cx"], mid_y])
         page.mouse.click(cx, cy, button="right")
-        page.click("#addMessageSolid")
+        _choose_arrow(page, entry)
         assert page.evaluate("() => isAddMessageActive") is True
 
     def _ghost_state(self, page):
-        return page.evaluate("""() => ({
-            line: Boolean(ghostLine && ghostLine.parentNode),
-            self: Boolean(ghostSelfPath && ghostSelfPath.parentNode),
-            x1: ghostLine && parseFloat(ghostLine.getAttribute('x1')),
-            x2: ghostLine && parseFloat(ghostLine.getAttribute('x2')),
-            y1: ghostLine && parseFloat(ghostLine.getAttribute('y1'))
-        })""")
+        return page.evaluate("""() => {
+            const attached = (el) => Boolean(el && el.parentNode);
+            // x of the first polygon point, i.e. the arrowhead tip.
+            const tipX = (el) => el && parseFloat(el.getAttribute('points'));
+            return {
+                line: attached(ghostLine),
+                self: attached(ghostSelfPath),
+                head: attached(ghostArrow),
+                tail: attached(ghostArrowTail),
+                headTipX: tipX(ghostArrow),
+                tailTipX: tipX(ghostArrowTail),
+                dash: ghostLine && ghostLine.getAttribute('stroke-dasharray'),
+                x1: ghostLine && parseFloat(ghostLine.getAttribute('x1')),
+                x2: ghostLine && parseFloat(ghostLine.getAttribute('x2')),
+                y1: ghostLine && parseFloat(ghostLine.getAttribute('y1'))
+            };
+        }""")
 
+
+class TestGhostMessageSnapsToClosestLifeline(_WideDiagramHelpers):
     def test_ghost_snaps_to_far_lifeline(self, app_url, page):
         alice, bob = self._load_wide_diagram(page)
         self._enter_add_message_mode(page, alice)
@@ -524,3 +546,201 @@ class TestGhostMessageSnapsToClosestLifeline:
             "() => editor.session.getValue().includes('Alice -> Bob: far click')",
             timeout=15000,
         )
+
+
+_ARROW_ENTRIES = (
+    "addMessageSolid",
+    "addMessageDashed",
+    "addMessageBidirectional",
+    "addMessageBidirectionalDashed",
+)
+_LIFELINE_ENTRIES = (
+    "seq-addMessage",
+    "seq-addActivation",
+    "seq-addNote",
+    "seq-addGroup",
+)
+
+
+def _display(page, element_id):
+    return page.evaluate(
+        "(id) => document.getElementById(id).style.display", element_id
+    )
+
+
+class TestAddMessageMenu:
+    def test_lifeline_menu_has_one_add_message_entry(self, app_url, page):
+        _open_sequence_demo(page)
+        _right_click_lifeline(page, lifeline_index=0)
+
+        entries = page.locator("#sequence-menu a.dropdown-item", has_text="Message")
+        expect(entries).to_have_count(1)
+        expect(entries).to_have_id("seq-addMessage")
+        expect(entries).to_be_visible()
+        for entry in _ARROW_ENTRIES:
+            expect(page.locator(f"#sequence-menu #{entry}")).to_have_count(0)
+
+    def test_add_message_opens_arrow_menu_in_place(self, app_url, page):
+        _open_sequence_demo(page)
+        _right_click_lifeline(page, lifeline_index=0)
+        page.click("#seq-addMessage")
+
+        expect(page.locator("#seq-message-type-menu")).to_be_visible()
+        expect(page.locator("#sequence-menu")).to_be_hidden()
+        ids = page.evaluate("""() => Array.from(
+            document.querySelectorAll('#seq-message-type-menu a.dropdown-item')
+        ).map((a) => a.id)""")
+        assert ids == list(_ARROW_ENTRIES)
+        # Forward icons have one arrowhead, bidirectional ones one at each end.
+        heads = page.evaluate("""() => Array.from(
+            document.querySelectorAll('#seq-message-type-menu a.dropdown-item')
+        ).map((a) => [a.textContent.includes('\\u25C0'),
+                      a.textContent.includes('\\u25B6')])""")
+        assert heads == [[False, True], [False, True], [True, True], [True, True]]
+        position = page.evaluate("""() => {
+            const seq = document.getElementById('sequence-menu').style;
+            const typ = document.getElementById('seq-message-type-menu').style;
+            return [seq.left, seq.top, typ.left, typ.top];
+        }""")
+        assert position[:2] == position[2:]
+        assert page.evaluate("() => isAddMessageActive") is False
+
+    def test_lifeline_entries_hide_inside_box_off_lifeline(self, app_url, page):
+        displays = page.evaluate(
+            """([setup, ids]) => {
+                const {svg, boxRect} = eval('(' + setup + ')')();
+                setupBoxHandlers(document.querySelectorAll('#colb svg *'));
+                participantLifelines = [];  // no lifeline near the click
+
+                // A point inside the box (x[10..70], y[6..126]); stub the
+                // screen->svg transform.
+                const realTransform = svgPointFromEvent;
+                svgPointFromEvent = () => ({x: 40, y: 60});
+                try {
+                    backgroundContextMenu(
+                        {preventDefault() {}, target: boxRect, pageX: 5, pageY: 5},
+                        svg);
+                } finally {
+                    svgPointFromEvent = realTransform;
+                }
+                return Object.fromEntries(ids.map((id) => [
+                    id, document.getElementById(id).closest('li').style.display
+                ]));
+            }""",
+            [SETUP_BOX, list(_LIFELINE_ENTRIES)],
+        )
+
+        assert displays == {entry: "none" for entry in _LIFELINE_ENTRIES}
+
+
+class TestArrowMenuDismiss(_WideDiagramHelpers):
+    def _open_arrow_menu(self, page, alice):
+        mid_y = (alice["yTop"] + alice["yBottom"]) / 2
+        cx, cy = page.evaluate(_TO_CLIENT_JS, [alice["cx"], mid_y])
+        page.mouse.click(cx, cy, button="right")
+        page.click("#seq-addMessage")
+        expect(page.locator("#seq-message-type-menu")).to_be_visible()
+
+    def _assert_not_in_add_mode(self, page, alice, bob):
+        assert _display(page, "seq-message-type-menu") == "none"
+        assert page.evaluate("() => isAddMessageActive") is False
+        # Moving toward Bob would draw the ghost arrow in message-add mode.
+        x = alice["cx"] + 0.7 * (bob["cx"] - alice["cx"])
+        self._move_to(page, x, (bob["yTop"] + bob["yBottom"]) / 2)
+        ghost = self._ghost_state(page)
+        assert ghost["line"] is False
+        assert ghost["self"] is False
+        assert ghost["head"] is False
+
+    def test_escape_closes_arrow_menu(self, app_url, page):
+        alice, bob = self._load_wide_diagram(page)
+        self._open_arrow_menu(page, alice)
+
+        page.keyboard.press("Escape")
+
+        self._assert_not_in_add_mode(page, alice, bob)
+
+    def test_outside_click_closes_arrow_menu(self, app_url, page):
+        alice, bob = self._load_wide_diagram(page)
+        self._open_arrow_menu(page, alice)
+
+        # The code editor is outside the diagram, so the menu can't cover it.
+        page.click("#editor")
+
+        self._assert_not_in_add_mode(page, alice, bob)
+
+
+class TestBidirectionalGhostArrow(_WideDiagramHelpers):
+    def _move_toward_bob(self, page, alice, bob, fraction):
+        x = alice["cx"] + fraction * (bob["cx"] - alice["cx"])
+        self._move_to(page, x, (bob["yTop"] + bob["yBottom"]) / 2)
+
+    @pytest.mark.parametrize(
+        ("entry", "dash"),
+        [
+            ("#addMessageBidirectional", "none"),
+            ("#addMessageBidirectionalDashed", "4,4"),
+        ],
+    )
+    def test_bidirectional_ghost_has_two_heads(self, app_url, page, entry, dash):
+        alice, bob = self._load_wide_diagram(page)
+        self._enter_add_message_mode(page, alice, entry)
+        self._move_toward_bob(page, alice, bob, 0.7)
+
+        ghost = self._ghost_state(page)
+        assert ghost["line"] is True
+        assert ghost["dash"] == dash
+        assert ghost["head"] is True
+        assert ghost["tail"] is True
+        assert ghost["headTipX"] == bob["cx"]
+        assert ghost["tailTipX"] == alice["cx"]
+
+        page.keyboard.press("Escape")
+
+        ghost = self._ghost_state(page)
+        assert page.evaluate("() => isAddMessageActive") is False
+        assert ghost["line"] is False
+        assert ghost["head"] is False
+        assert ghost["tail"] is False
+
+    @pytest.mark.parametrize(
+        ("entry", "dash"),
+        [("#addMessageSolid", "none"), ("#addMessageDashed", "4,4")],
+    )
+    def test_forward_ghost_keeps_one_head(self, app_url, page, entry, dash):
+        alice, bob = self._load_wide_diagram(page)
+        self._enter_add_message_mode(page, alice, entry)
+        self._move_toward_bob(page, alice, bob, 0.7)
+
+        ghost = self._ghost_state(page)
+        assert ghost["line"] is True
+        assert ghost["dash"] == dash
+        assert ghost["head"] is True
+        assert ghost["headTipX"] == bob["cx"]
+        assert ghost["tail"] is False
+
+    def test_ghost_hidden_and_click_ignored_over_origin(self, app_url, page):
+        alice, bob = self._load_wide_diagram(page)
+        self._enter_add_message_mode(page, alice, "#addMessageBidirectional")
+
+        # First show the two-headed ghost, then move back over Alice.
+        self._move_toward_bob(page, alice, bob, 0.7)
+        assert self._ghost_state(page)["tail"] is True
+        self._move_toward_bob(page, alice, bob, 0.3)
+
+        ghost = self._ghost_state(page)
+        assert ghost["line"] is False
+        assert ghost["self"] is False
+        assert ghost["head"] is False
+        assert ghost["tail"] is False
+
+        x = alice["cx"] + 0.3 * (bob["cx"] - alice["cx"])
+        cx, cy = page.evaluate(
+            _TO_CLIENT_JS, [x, (alice["yTop"] + alice["yBottom"]) / 2]
+        )
+        page.mouse.click(cx, cy)
+        page.wait_for_timeout(500)
+
+        assert page.is_visible("#participant-modalForm") is False
+        assert page.evaluate("() => isAddMessageActive") is True
+        page.keyboard.press("Escape")

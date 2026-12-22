@@ -23,18 +23,24 @@
 # SOFTWARE.
 
 import re
-from typing import Dict, List
+from typing import Dict, List, NamedTuple
 
 from pyquery import PyQuery as Pq
 
 from ..shared.svg_style import is_bold
-from .classes import Diagram, Participant, find_arrow
+from .classes import Diagram, Message, Participant, find_arrow
 from .insertion import find_insertion_index
 from .util import (
     escape_multiline_text,
     resolve_color,
     unescape_multiline_text,
 )
+
+# Arrows the Edit Message modal's arrow selector can read and write. Any other
+# arrow (``->x``, ``->>``, ``<-``, ...) is an Other_Arrow, kept as "Keep current".
+MANAGED_ARROWS: tuple[str, ...] = ("->", "-->", "<->", "<-->")
+# Managed arrows with a head at both ends; not allowed on a self-message.
+BIDIRECTIONAL_ARROWS: frozenset[str] = frozenset({"<->", "<-->"})
 
 
 def _find_closest_participant(
@@ -186,6 +192,78 @@ def _arrow_color_from_line(line: str) -> str:
     return color_match.group(1) if color_match else ""
 
 
+def _strip_color(arrow: str) -> str:
+    """Return ``arrow`` without any ``[#...]`` color token (``-[#red]>`` -> ``->``)."""
+    return re.sub(r"\[#[^\[\]]*\]", "", arrow)
+
+
+def _is_decoration_at(prefix: str, pos: int, step: int) -> bool:
+    """Return True if ``prefix[pos]`` is a standalone ``x``/``o`` arrow decoration.
+
+    ``step`` is ``1`` for a decoration after the arrow and ``-1`` for one
+    before it. The character beyond it (in that direction) must be whitespace
+    or the end of ``prefix``, so a participant name such as ``Leo`` or
+    ``oscar`` is never taken for a decoration.
+    """
+    if not 0 <= pos < len(prefix) or prefix[pos] not in "xo":
+        return False
+    beyond = pos + step
+    return not 0 <= beyond < len(prefix) or prefix[beyond].isspace()
+
+
+def _message_arrow_span(prefix: str) -> tuple[int, int] | None:
+    """Return the span of a message's whole arrow in its pre-``": "`` prefix.
+
+    This is the ``find_arrow`` span widened over an ``x``/``o`` decoration
+    directly before or after it (``->x``, ``o->``, ``<->o``), which
+    ``find_arrow`` leaves out once it has matched a ``>``/``<`` head. Reading
+    and rewriting the arrow both use it, so an Other_Arrow such as ``->x`` is
+    seen as a whole and never half-replaced.
+    """
+    span = find_arrow(prefix)
+    if not span:
+        return None
+    start, end = span
+    if _is_decoration_at(prefix, end, 1):
+        end += 1
+    if _is_decoration_at(prefix, start - 1, -1):
+        start -= 1
+    return start, end
+
+
+def _managed_arrow_from_line(line: str) -> str:
+    """Return a message line's arrow, color stripped, if it is a managed one.
+
+    Reads the arrow from the pre-``": "`` prefix like ``_arrow_color_from_line``
+    does, including any ``x``/``o`` decoration (see ``_message_arrow_span``).
+    Returns ``""`` when the line has no arrow or its arrow isn't in
+    ``MANAGED_ARROWS`` (e.g. ``->x``), which the Edit Message modal shows as
+    "Keep current".
+    """
+    colon_pos = line.find(": ")
+    prefix = line[:colon_pos] if colon_pos != -1 else line
+    span = _message_arrow_span(prefix)
+    if not span:
+        return ""
+    arrow = _strip_color(prefix[span[0] : span[1]])
+    return arrow if arrow in MANAGED_ARROWS else ""
+
+
+def _set_arrow(prefix: str, arrow: str, color: str) -> str:
+    """Replace the arrow in a message line's pre-``": "`` prefix.
+
+    Only the arrow's span (see ``_message_arrow_span``) is replaced, with
+    ``arrow`` colored by ``color`` (see ``_apply_arrow_color``), so sender,
+    receiver and spacing stay unchanged. A prefix without an arrow is returned
+    as-is.
+    """
+    span = _message_arrow_span(prefix)
+    if not span:
+        return prefix
+    start, end = span
+    return prefix[:start] + _apply_arrow_color(arrow, color) + prefix[end:]
+
+
 def _apply_arrow_color(arrow: str, color: str) -> str:
     """Return ``arrow`` with its color set to ``color`` (``""`` removes it).
 
@@ -194,7 +272,7 @@ def _apply_arrow_color(arrow: str, color: str) -> str:
     is PlantUML's canonical placement (``->`` -> ``-[#red]>``, ``-->`` ->
     ``-[#red]->``, ``<->`` -> ``<-[#red]->``).
     """
-    arrow = re.sub(r"\[#[^\[\]]*\]", "", arrow)
+    arrow = _strip_color(arrow)
     if not color:
         return arrow
     dash = arrow.find("-")
@@ -239,8 +317,10 @@ def _unwrap_text_color(text: str, color: str) -> str:
     )
 
 
-def _clicked_message_line(puml: str, svg: str, svgelement: str) -> str | None:
-    """Return the puml source line of the clicked message, or ``None``.
+def _clicked_message(
+    puml: str, svg: str, svgelement: str
+) -> tuple[Message, str] | None:
+    """Return the clicked ``Message`` and its puml source line, or ``None``.
 
     Shared by the label/color getters so the SVG is parsed and the clicked
     message resolved in one place. Returns ``None`` when the clicked element
@@ -251,7 +331,14 @@ def _clicked_message_line(puml: str, svg: str, svgelement: str) -> str | None:
     idx = index_of_clicked_message(svg, svgelement)
     if idx == -1:
         return None
-    return puml.splitlines()[diagram.messages[idx - 1].index]
+    message = diagram.messages[idx - 1]
+    return message, puml.splitlines()[message.index]
+
+
+def _clicked_message_line(puml: str, svg: str, svgelement: str) -> str | None:
+    """Return the puml source line of the clicked message, or ``None``."""
+    clicked = _clicked_message(puml, svg, svgelement)
+    return clicked[1] if clicked is not None else None
 
 
 def _message_text_from_line(line: str) -> str:
@@ -279,43 +366,76 @@ def get_message_color(puml: str, svg: str, svgelement: str) -> str:
     return _arrow_color_from_line(line) if line is not None else ""
 
 
-def get_message_label(puml: str, svg: str, svgelement: str) -> tuple[str, str]:
-    """Return (text, color) for the clicked message in one lookup.
+class MessageLabel(NamedTuple):
+    """What the Edit Message modal shows for the clicked message.
 
-    Resolves the message's puml line once (parsing the SVG a single time) and
-    derives both fields, so the /getMessageText route avoids a redundant parse.
-    Returns ``("", "")`` when the clicked element isn't a message.
+    ``arrow`` is the message's managed arrow without its color, or ``""`` for
+    an Other_Arrow ("Keep current"). ``is_self`` is True for a self-message,
+    on which the bidirectional arrows are disabled.
     """
-    line = _clicked_message_line(puml, svg, svgelement)
-    if line is None:
-        return "", ""
-    return _message_text_from_line(line), _arrow_color_from_line(line)
+
+    text: str
+    color: str
+    arrow: str
+    is_self: bool
+
+
+def get_message_label(puml: str, svg: str, svgelement: str) -> MessageLabel:
+    """Return the clicked message's text, color, arrow and self flag.
+
+    Resolves the message once (parsing the SVG a single time) and derives all
+    fields, so the /getMessageText route avoids a redundant parse. Returns
+    ``MessageLabel("", "", "", False)`` when the clicked element isn't a
+    message.
+    """
+    clicked = _clicked_message(puml, svg, svgelement)
+    if clicked is None:
+        return MessageLabel("", "", "", False)
+    message, line = clicked
+    return MessageLabel(
+        text=_message_text_from_line(line),
+        color=_arrow_color_from_line(line),
+        arrow=_managed_arrow_from_line(line),
+        is_self=message.from_participant.name == message.to_participant.name,
+    )
 
 
 def edit_message_text(
-    puml: str, svg: str, svgelement: str, text: str, color: str | None = None
+    puml: str,
+    svg: str,
+    svgelement: str,
+    text: str,
+    color: str | None = None,
+    arrow: str | None = None,
 ) -> str:
-    """Edit the label text of the clicked message, optionally its color.
+    """Edit the label text of the clicked message, optionally its color and arrow.
 
     color colors the whole message: the arrow as a ``[#color]`` token and the
     text as ``<color:color>`` (see ``_wrap_text_color``). ``None`` keeps the
     existing (arrow) color; an empty value or ``"none"`` removes it; any other
     value replaces it. Named colors and hex both work.
+
+    arrow, when one of ``MANAGED_ARROWS``, replaces the message's arrow. Any
+    other value (``None``, ``""``, ``->x``, arbitrary text) keeps the current
+    arrow and is never written into the puml, and so is a bidirectional arrow
+    on a self-message.
     """
-    diagram = Diagram.from_svg(svg, puml)
-    idx = index_of_clicked_message(svg, svgelement)
-    if idx == -1:
+    clicked = _clicked_message(puml, svg, svgelement)
+    if clicked is None:
         return puml  # clicked element isn't a message; leave puml unchanged
-    message = diagram.messages[idx - 1]
+    message, line = clicked
     lines = puml.splitlines()
-    line = lines[message.index]
     # Replace text after ": "
     colon_pos = line.find(": ")
     if colon_pos == -1:
         return puml
     prefix = line[:colon_pos]
     resolved = resolve_color(color, _arrow_color_from_line(line))
-    prefix = _set_arrow_color(prefix, resolved)
+    is_self = message.from_participant.name == message.to_participant.name
+    if arrow in MANAGED_ARROWS and not (is_self and arrow in BIDIRECTIONAL_ARROWS):
+        prefix = _set_arrow(prefix, arrow, resolved)
+    else:
+        prefix = _set_arrow_color(prefix, resolved)
     lines[message.index] = (
         prefix + ": " + _wrap_text_color(escape_multiline_text(text), resolved)
     )

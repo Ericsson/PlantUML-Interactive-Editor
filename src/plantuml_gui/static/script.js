@@ -644,6 +644,7 @@ function addSequenceEventListeners() {
             'seq-note-placement-menu',
             'seq-note-menu',
             'activation-end-menu',
+            'seq-message-type-menu',
             'seq-group-type-menu',
             'seq-group-menu'
         ];

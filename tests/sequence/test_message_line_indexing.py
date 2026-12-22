@@ -155,6 +155,83 @@ def test_note_insertion_between_reverse_arrows_lands_at_correct_line():
     assert r1_line < note_line < r2_line
 
 
+@pytest.mark.parametrize("line", ["A <--> B: hi", "A <-[#red]-> B: hi"])
+def test_bidirectional_arrow_maps_to_its_own_source_line(line):
+    """A two-headed message stays aligned with its source line and neighbors."""
+    puml = f"@startuml\nA -> B: before\n{line}\nA <- B: after\n@enduml"
+    inner = _svg_inner(puml)
+    diagram = Diagram.from_svg(inner, puml)
+
+    assert [m.index for m in diagram.messages] == [1, 2, 3]
+
+    # Deleting the bidirectional message removes its own line only.
+    result = delete_message(puml, inner, _nth_message_element(inner, 1))
+    assert result.splitlines() == [
+        "@startuml",
+        "A -> B: before",
+        "A <- B: after",
+        "@enduml",
+    ]
+
+
+# A bidirectional message on page 2 of a ``newpage`` diagram, between two
+# one-way messages. Requests on page 2 carry ``page: 1``.
+NEWPAGE_PUML = """@startuml
+participant A
+participant B
+A -> B: p1m1
+A <-> B: p1m2
+newpage
+A -> B: p2m1
+A <-[#red]-> B: p2bi
+A <- B: p2m3
+@enduml"""
+NEWPAGE_LINES = NEWPAGE_PUML.splitlines()
+
+
+def _post(client, route, **data):
+    response = client.post(route, json=data)
+    assert response.status_code == 200, response.data
+    return response.get_json()
+
+
+def _text_element(svg, text):
+    for el in Pq(svg)("text").items():
+        if el.text() == text:
+            return str(el)
+    raise AssertionError(f"no <text>{text}</text> in svg")
+
+
+@pytest.fixture(scope="module")
+def newpage_page2_svg():
+    return svg_inner(_create_svg_from_uml(NEWPAGE_PUML, 1))
+
+
+def test_bidirectional_message_on_page_two_maps_to_global_lines(
+    client, newpage_page2_svg
+):
+    data = _post(
+        client,
+        "/getSequencePositions",
+        plantuml=NEWPAGE_PUML,
+        svg=newpage_page2_svg,
+        page=1,
+    )
+    assert [m["index"] for m in data["messages"]] == [6, 7, 8]
+
+
+def test_delete_bidirectional_message_on_page_two(client, newpage_page2_svg):
+    data = _post(
+        client,
+        "/deleteMessage",
+        plantuml=NEWPAGE_PUML,
+        svg=newpage_page2_svg,
+        svgelement=_text_element(newpage_page2_svg, "p2bi"),
+        page=1,
+    )
+    assert data["plantuml"].splitlines() == NEWPAGE_LINES[:7] + NEWPAGE_LINES[8:]
+
+
 @pytest.mark.parametrize(
     "line",
     [
@@ -165,6 +242,8 @@ def test_note_insertion_between_reverse_arrows_lands_at_correct_line():
         "A <- B: hi",  # reverse
         "A <-- B: hi",  # dotted reverse
         "A <-> B: hi",  # bidirectional
+        "A <--> B: hi",  # dotted bidirectional
+        "A <-[#red]-> B: hi",  # colored dotted bidirectional
         "A -[#red]> B: hi",  # colored forward
         "A <[#red]- B: hi",  # colored reverse
         "A -> A: self",  # self message

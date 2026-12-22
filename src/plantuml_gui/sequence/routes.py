@@ -174,8 +174,15 @@ def getmessagetext():
     puml, _restore = _page_view(puml, data)
     svg = data["svg"]
     svgelement = data["svgelement"]
-    text, color = get_message_label(puml, svg, svgelement)
-    return jsonify({"text": text, "color": color})
+    label = get_message_label(puml, svg, svgelement)
+    return jsonify(
+        {
+            "text": label.text,
+            "color": label.color,
+            "arrow": label.arrow,
+            "isSelf": label.is_self,
+        }
+    )
 
 
 @sequence_bp.route("/editMessageText", methods=["POST"])
@@ -187,8 +194,13 @@ def editmessagetext():
     svgelement = data["svgelement"]
     text = data["text"]
     color = data.get("color")
+    arrow = data.get("arrow")
     return jsonify(
-        {"plantuml": restore(edit_message_text(puml, svg, svgelement, text, color))}
+        {
+            "plantuml": restore(
+                edit_message_text(puml, svg, svgelement, text, color, arrow)
+            )
+        }
     )
 
 
