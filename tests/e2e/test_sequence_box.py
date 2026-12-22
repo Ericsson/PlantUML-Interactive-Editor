@@ -293,7 +293,7 @@ class TestBoxContextDetection:
                     menu: document.getElementById('sequence-menu').style.display,
                     editBox: disp('seq-editBox-item'),
                     deleteBox: disp('seq-deleteBox-item'),
-                    addMessageHidden: liDisp('addMessageSolid') === 'none',
+                    addMessageHidden: liDisp('seq-addMessage') === 'none',
                     addGroupHidden: liDisp('seq-addGroup') === 'none',
                     contextBoxIsBox: contextBoxRect === boxRect,
                 };

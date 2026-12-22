@@ -9,7 +9,18 @@ let messageArrowType = '->';
 let indicatorCircle = null;
 let ghostLine = null;
 let ghostArrow = null;
+let ghostArrowTail = null;
 let ghostSelfPath = null;
+
+// --- Arrow type helpers ---
+
+function isBidirectionalArrow(t) {
+    return t === '<->' || t === '<-->';
+}
+
+function isDashedArrow(t) {
+    return t === '-->' || t === '<-->';
+}
 
 // --- Lifeline detection ---
 
@@ -75,8 +86,14 @@ function showGhostArrow(svgElement, fromCx, toCx, y) {
     if (!g) return;
 
     if (fromCx === toCx) {
+        // A bidirectional self-message is not allowed: show no preview.
+        if (isBidirectionalArrow(messageArrowType)) {
+            hideGhostArrow();
+            return;
+        }
         // Self-message: draw a loop going right, down, and back
         hideGhostLine();
+        hideGhostArrowTail();
         if (!ghostSelfPath) {
             ghostSelfPath = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
             ghostSelfPath.setAttribute('stroke', '#888');
@@ -85,7 +102,7 @@ function showGhostArrow(svgElement, fromCx, toCx, y) {
             ghostSelfPath.setAttribute('fill', 'none');
             ghostSelfPath.setAttribute('pointer-events', 'none');
         }
-        ghostSelfPath.setAttribute('stroke-dasharray', messageArrowType === '-->' ? '4,4' : 'none');
+        ghostSelfPath.setAttribute('stroke-dasharray', isDashedArrow(messageArrowType) ? '4,4' : 'none');
         const loopWidth = 30;
         const loopHeight = 20;
         ghostSelfPath.setAttribute('points',
@@ -113,7 +130,7 @@ function showGhostArrow(svgElement, fromCx, toCx, y) {
         ghostLine.setAttribute('opacity', '0.7');
         ghostLine.setAttribute('pointer-events', 'none');
     }
-    ghostLine.setAttribute('stroke-dasharray', messageArrowType === '-->' ? '4,4' : 'none');
+    ghostLine.setAttribute('stroke-dasharray', isDashedArrow(messageArrowType) ? '4,4' : 'none');
     ghostLine.setAttribute('x1', fromCx);
     ghostLine.setAttribute('y1', y);
     ghostLine.setAttribute('x2', toCx);
@@ -132,6 +149,28 @@ function showGhostArrow(svgElement, fromCx, toCx, y) {
     ghostArrow.setAttribute('points',
         `${tipX},${y} ${baseX},${y - 4} ${baseX},${y + 4}`);
     if (!ghostArrow.parentNode) g.appendChild(ghostArrow);
+
+    if (!isBidirectionalArrow(messageArrowType)) {
+        hideGhostArrowTail();
+        return;
+    }
+
+    // Bidirectional: second arrowhead at the origin, pointing toward it
+    if (!ghostArrowTail) {
+        ghostArrowTail = document.createElementNS('http://www.w3.org/2000/svg', 'polygon');
+        ghostArrowTail.setAttribute('fill', '#888');
+        ghostArrowTail.setAttribute('opacity', '0.7');
+        ghostArrowTail.setAttribute('pointer-events', 'none');
+    }
+    const tailTipX = fromCx;
+    const tailBaseX = fromCx + dir * 8;
+    ghostArrowTail.setAttribute('points',
+        `${tailTipX},${y} ${tailBaseX},${y - 4} ${tailBaseX},${y + 4}`);
+    if (!ghostArrowTail.parentNode) g.appendChild(ghostArrowTail);
+}
+
+function hideGhostArrowTail() {
+    if (ghostArrowTail && ghostArrowTail.parentNode) ghostArrowTail.parentNode.removeChild(ghostArrowTail);
 }
 
 function hideGhostLine() {
@@ -145,6 +184,7 @@ function hideGhostSelfPath() {
 function hideGhostArrow() {
     hideGhostLine();
     hideGhostSelfPath();
+    hideGhostArrowTail();
     if (ghostArrow && ghostArrow.parentNode) ghostArrow.parentNode.removeChild(ghostArrow);
 }
 
@@ -171,8 +211,7 @@ function isSequenceAddMode() {
 // under the cursor; hide them when the right-click is inside a box but not on a
 // lifeline, leaving only the Edit Box / Delete Box items.
 function toggleLifelineMenuItems(hasLifeline) {
-    ['addMessageSolid', 'addMessageDashed', 'seq-addActivation',
-     'seq-addNote', 'seq-addGroup'].forEach((id) => {
+    ['seq-addMessage', 'seq-addActivation', 'seq-addNote', 'seq-addGroup'].forEach((id) => {
         const li = document.getElementById(id).closest('li');
         if (li) li.style.display = hasLifeline ? '' : 'none';
     });
@@ -344,6 +383,8 @@ function setupLifelineInteraction() {
         // matches the preview: closest lifeline, y clamped to its extent.
         const dest = findClosestLifeline(transformed.x, participantLifelines);
         if (!dest) return;
+        // A bidirectional self-message is not allowed: stay in add mode.
+        if (isBidirectionalArrow(messageArrowType) && dest.cx === messageOrigin.cx) return;
         const y = clampYToLifeline(transformed.y, dest);
 
         secondClickCoordinates = [dest.cx, y];
@@ -357,6 +398,7 @@ function setupLifelineInteraction() {
             'Add message from ' + originName + ' to ' + dest.name);
         $('#participant-message-text').val("");
         document.getElementById('participant-message-color-group').style.display = 'block';
+        document.getElementById('participant-message-arrow-group').style.display = 'none';
         setColorSelect(document.getElementById('participant-message-color-select'), '');
         $('#participant-modalForm').modal('show');
         $('#participant-modalForm').on('shown.bs.modal', function() {
@@ -367,20 +409,38 @@ function setupLifelineInteraction() {
 
 // --- Event listener registration ---
 
+// Enter message-add mode with the given arrow ('->', '-->', '<->' or '<-->').
+function enterMessageAddMode(arrowType) {
+    messageArrowType = arrowType;
+    isAddMessageActive = true;
+    hideIndicatorCircle();
+    document.getElementById('sequence-menu').style.display = 'none';
+    document.getElementById('seq-message-type-menu').style.display = 'none';
+}
+
 function messageEventListeners() {
-    // "Add Message" context menu items enter message-add mode
-    document.getElementById('addMessageSolid').addEventListener('click', () => {
-        messageArrowType = '->';
-        isAddMessageActive = true;
-        hideIndicatorCircle();
-        document.getElementById('sequence-menu').style.display = 'none';
+    // "Add Message" in sequence-menu shows the arrow type submenu
+    document.getElementById('seq-addMessage').addEventListener('click', function(e) {
+        e.preventDefault();
+        e.stopPropagation();
+        var seqMenu = document.getElementById('sequence-menu');
+        var typeMenu = document.getElementById('seq-message-type-menu');
+        typeMenu.style.display = 'block';
+        typeMenu.style.left = seqMenu.style.left;
+        typeMenu.style.top = seqMenu.style.top;
+        seqMenu.style.display = 'none';
     });
 
-    document.getElementById('addMessageDashed').addEventListener('click', () => {
-        messageArrowType = '-->';
-        isAddMessageActive = true;
-        hideIndicatorCircle();
-        document.getElementById('sequence-menu').style.display = 'none';
+    // Arrow type submenu items enter message-add mode
+    [
+        ['addMessageSolid', '->'],
+        ['addMessageDashed', '-->'],
+        ['addMessageBidirectional', '<->'],
+        ['addMessageBidirectionalDashed', '<-->'],
+    ].forEach(([id, arrowType]) => {
+        document.getElementById(id).addEventListener('click', () => {
+            enterMessageAddMode(arrowType);
+        });
     });
 
     // Submit button in the message label modal sends the message to backend
@@ -403,7 +463,8 @@ function messageEventListeners() {
                         'svg': svg.innerHTML,
                         'svgelement': lastclickedsvgelement.outerHTML,
                         'text': newmessage,
-                        'color': document.getElementById('participant-message-color-select').value
+                        'color': document.getElementById('participant-message-color-select').value,
+                        'arrow': document.getElementById('participant-message-arrow-select').value
                     }),
                 });
             } else {
@@ -430,9 +491,11 @@ function messageEventListeners() {
         }
     });
 
-    // Escape cancels message-add mode
+    // Escape closes the arrow type submenu and cancels message-add mode
     document.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape' && isAddMessageActive) {
+        if (e.key !== 'Escape') return;
+        document.getElementById('seq-message-type-menu').style.display = 'none';
+        if (isAddMessageActive) {
             cancelMessageAddMode();
         }
     });

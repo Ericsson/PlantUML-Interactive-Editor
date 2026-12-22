@@ -638,6 +638,23 @@ function setupMessageHandlers(svgelements, svg) {
 
 let messageEditMode = false;
 
+// Shows the arrow selector in the edit dialog and preselects the message's
+// arrow. "Keep current" (value "") is offered only for an arrow the editor
+// doesn't manage. The modal is reused, so every option's state is reset here.
+function populateMessageArrowSelect(arrow, isSelf) {
+    const current = arrow || '';
+    const select = document.getElementById('participant-message-arrow-select');
+    for (const option of select.options) {
+        if (option.value === '') {
+            option.hidden = current !== '';
+        } else if (option.value === '<->' || option.value === '<-->') {
+            option.disabled = Boolean(isSelf);
+        }
+    }
+    select.value = current;
+    document.getElementById('participant-message-arrow-group').style.display = 'block';
+}
+
 function messageOperationEventListeners() {
     // "Edit Message" context menu item
     document.getElementById('editMessage').addEventListener('click', async () => {
@@ -661,6 +678,7 @@ function messageOperationEventListeners() {
             $('#participant-message-text').val(data.text);
             document.getElementById('participant-message-color-group').style.display = 'block';
             setColorSelect(document.getElementById('participant-message-color-select'), data.color);
+            populateMessageArrowSelect(data.arrow, data.isSelf);
             $('#participant-modalForm').modal('show');
             $('#participant-modalForm').on('shown.bs.modal', function() {
                 $('#participant-message-text').trigger('focus');

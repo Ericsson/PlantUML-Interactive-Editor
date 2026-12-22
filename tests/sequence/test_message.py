@@ -28,6 +28,7 @@ import re
 
 from flask import json
 from plantuml_gui.sequence.message import (
+    MessageLabel,
     _apply_arrow_color,
     _arrow_color_from_line,
     _message_text_from_line,
@@ -37,6 +38,7 @@ from plantuml_gui.sequence.message import (
     delete_message,
     edit_message_text,
     get_message_color,
+    get_message_label,
     get_message_text,
     index_of_clicked_message,
 )
@@ -162,6 +164,38 @@ class TestGetMessageText:
         assert get_message_text(puml, svg, svgelement) == "Line1\nLine2"
 
 
+class TestGetMessageLabel:
+    def _label(self, puml, element_type="polygon"):
+        svg = extract_g_inner(_create_svg_from_uml(puml))
+        svgelement = extract_message_element(svg, 0, element_type)
+        return get_message_label(puml, svg, svgelement)
+
+    def test_forward_message(self):
+        puml = "@startuml\nparticipant Alice\nparticipant Bob\nAlice -[#red]-> Bob: <color:red>Hi</color>\n@enduml"
+        assert self._label(puml) == MessageLabel("Hi", "red", "-->", False)
+
+    def test_bidirectional_message(self):
+        puml = "@startuml\nparticipant Alice\nparticipant Bob\nAlice <-> Bob: Sync\n@enduml"
+        assert self._label(puml, "line") == MessageLabel("Sync", "", "<->", False)
+
+    def test_other_arrow_is_empty(self):
+        puml = "@startuml\nparticipant Alice\nparticipant Bob\nAlice ->o Bob: Lost\n@enduml"
+        assert self._label(puml, "line").arrow == ""
+
+    def test_self_message(self):
+        puml = "@startuml\nparticipant Alice\nparticipant Bob\nAlice -> Alice: Think\n@enduml"
+        assert self._label(puml) == MessageLabel("Think", "", "->", True)
+
+    def test_non_message_click(self):
+        puml = (
+            "@startuml\nparticipant Alice\nparticipant Bob\nAlice -> Bob: Hi\n@enduml"
+        )
+        svg = extract_g_inner(_create_svg_from_uml(puml))
+        assert get_message_label(puml, svg, "<rect/>") == MessageLabel(
+            "", "", "", False
+        )
+
+
 class TestEditMessageText:
     def test_edit_normal_message(self):
         puml = "@startuml\nparticipant Alice\nparticipant Bob\nAlice -> Bob: Hello\n@enduml"
@@ -202,6 +236,40 @@ class TestEditMessageText:
         result = edit_message_text(puml, svg, svgelement, "Line1\nLine2")
         expected = "@startuml\nparticipant Alice\nparticipant Bob\nAlice -> Bob: Line1\\nLine2\n@enduml"
         assert result == expected
+
+
+class TestEditMessageArrow:
+    HEAD = "@startuml\nparticipant Alice\nparticipant Bob\n"
+
+    def _edit(self, line, arrow, text="Hi", element_type="polygon"):
+        puml = f"{self.HEAD}{line}\n@enduml"
+        svg = extract_g_inner(_create_svg_from_uml(puml))
+        svgelement = extract_message_element(svg, 0, element_type)
+        assert svgelement is not None
+        return edit_message_text(puml, svg, svgelement, text, arrow=arrow)
+
+    def test_forward_to_bidirectional(self):
+        result = self._edit("Alice -> Bob: Hi", "<->")
+        assert result == f"{self.HEAD}Alice <-> Bob: Hi\n@enduml"
+
+    def test_colored_forward_to_dashed_bidirectional_keeps_color(self):
+        result = self._edit("Alice -[#red]> Bob: <color:red>Hi</color>", "<-->")
+        assert (
+            result == f"{self.HEAD}Alice <-[#red]-> Bob: <color:red>Hi</color>\n@enduml"
+        )
+
+    def test_none_arrow_matches_color_only_edit(self):
+        result = self._edit("Alice --> Bob: Hi", None, text="Bye")
+        assert result == f"{self.HEAD}Alice --> Bob: Bye\n@enduml"
+
+    def test_unknown_arrow_is_ignored(self):
+        result = self._edit("Alice -> Bob: Hi", "bogus")
+        assert result == f"{self.HEAD}Alice -> Bob: Hi\n@enduml"
+        assert "bogus" not in result
+
+    def test_bidirectional_on_self_message_keeps_arrow(self):
+        result = self._edit("Alice -> Alice: Think", "<->", text="Think")
+        assert result == f"{self.HEAD}Alice -> Alice: Think\n@enduml"
 
 
 class TestDeleteMessage:
@@ -253,6 +321,42 @@ class TestMessageRoutes:
             content_type="application/json",
         )
         assert response.get_json()["text"] == "Hello World"
+
+    def test_get_message_text_returns_arrow_and_is_self(self, client):
+        puml = "@startuml\nparticipant Alice\nparticipant Bob\nAlice -[#red]-> Bob: Hi\n@enduml"
+        svg = extract_g_inner(_create_svg_from_uml(puml))
+        svgelement = extract_message_element(svg, 0, "polygon")
+        response = client.post(
+            "/getMessageText",
+            data=json.dumps({"plantuml": puml, "svg": svg, "svgelement": svgelement}),
+            content_type="application/json",
+        )
+        assert response.get_json() == {
+            "text": "Hi",
+            "color": "red",
+            "arrow": "-->",
+            "isSelf": False,
+        }
+
+    def test_edit_message_text_passes_arrow(self, client):
+        puml = "@startuml\nparticipant Alice\nparticipant Bob\nAlice -> Bob: Hello\n@enduml"
+        svg = extract_g_inner(_create_svg_from_uml(puml))
+        svgelement = extract_message_element(svg, 0, "polygon")
+        response = client.post(
+            "/editMessageText",
+            data=json.dumps(
+                {
+                    "plantuml": puml,
+                    "svg": svg,
+                    "svgelement": svgelement,
+                    "text": "Hello",
+                    "arrow": "<->",
+                }
+            ),
+            content_type="application/json",
+        )
+        expected = "@startuml\nparticipant Alice\nparticipant Bob\nAlice <-> Bob: Hello\n@enduml"
+        assert response.get_json()["plantuml"] == expected
 
     def test_edit_message_text(self, client):
         puml = "@startuml\nparticipant Alice\nparticipant Bob\nAlice -> Bob: Hello\n@enduml"
@@ -317,6 +421,137 @@ class TestMessageRoutes:
         )
         expected = "@startuml\nparticipant Alice\nparticipant Bob\n@enduml"
         assert response.get_json()["plantuml"] == expected
+
+
+def _post(client, route, payload):
+    response = client.post(
+        route, data=json.dumps(payload), content_type="application/json"
+    )
+    return response.get_json()
+
+
+def _message_line_ys(svg):
+    """The y of every horizontal (message) line, in document order."""
+    return [
+        float(y)
+        for y1, y in re.findall(r'<line[^>]*y1="([\d.]+)" y2="([\d.]+)"', svg)
+        if y1 == y
+    ]
+
+
+class TestBidirectionalAddRoute:
+    """/addMessage writes bidirectional arrows (Requirements 1.4, 1.5, 1.6)."""
+
+    HEAD = "@startuml\nparticipant Alice\nparticipant Bob\n"
+
+    def _add(self, client, puml, arrowtype, y=40, color=None):
+        svg = extract_g_inner(_create_svg_from_uml(puml))
+        xs = [int(float(x)) for x in re.findall(r'<line[^>]*x1="([\d.]+)"', svg)][:2]
+        payload = {
+            "plantuml": puml,
+            "svg": svg,
+            "message": "hi",
+            "firstcoordinates": [xs[0], y],
+            "secondcoordinates": [xs[1], y],
+            "arrowtype": arrowtype,
+        }
+        if color is not None:
+            payload["color"] = color
+        return _post(client, "/addMessage", payload)["plantuml"]
+
+    def test_add_solid_bidirectional(self, client):
+        result = self._add(client, f"{self.HEAD}@enduml", "<->")
+        assert result == f"{self.HEAD}Alice <-> Bob: hi\n@enduml"
+
+    def test_add_dashed_bidirectional(self, client):
+        result = self._add(client, f"{self.HEAD}@enduml", "<-->")
+        assert result == f"{self.HEAD}Alice <--> Bob: hi\n@enduml"
+
+    def test_add_colored_solid_bidirectional(self, client):
+        result = self._add(client, f"{self.HEAD}@enduml", "<->", color="red")
+        assert (
+            result == f"{self.HEAD}Alice <-[#red]> Bob: <color:red>hi</color>\n@enduml"
+        )
+
+    def test_add_colored_dashed_bidirectional(self, client):
+        result = self._add(client, f"{self.HEAD}@enduml", "<-->", color="red")
+        assert (
+            result == f"{self.HEAD}Alice <-[#red]-> Bob: <color:red>hi</color>\n@enduml"
+        )
+
+    def test_add_bidirectional_between_two_messages(self, client):
+        puml = f"{self.HEAD}Alice -> Bob: First\nBob -> Alice: Second\n@enduml"
+        svg = extract_g_inner(_create_svg_from_uml(puml))
+        first_y, second_y = _message_line_ys(svg)[:2]
+        result = self._add(client, puml, "<->", y=int((first_y + second_y) / 2))
+        assert result == (
+            f"{self.HEAD}Alice -> Bob: First\nAlice <-> Bob: hi\n"
+            "Bob -> Alice: Second\n@enduml"
+        )
+
+
+class TestBidirectionalMessageRoutes:
+    """/getMessageText and /editMessageText arrow handling (Requirements 3.3, 4.x)."""
+
+    HEAD = "@startuml\nparticipant Alice\nparticipant Bob\n"
+
+    def _request(self, line, element_type="line"):
+        puml = f"{self.HEAD}{line}\n@enduml"
+        svg = extract_g_inner(_create_svg_from_uml(puml))
+        svgelement = extract_message_element(svg, 0, element_type)
+        assert svgelement is not None
+        return {"plantuml": puml, "svg": svg, "svgelement": svgelement}
+
+    def _get(self, client, line, element_type="line"):
+        return _post(client, "/getMessageText", self._request(line, element_type))
+
+    def _edit(self, client, line, arrow, text="hi", element_type="line"):
+        payload = self._request(line, element_type)
+        payload.update({"text": text, "arrow": arrow})
+        return _post(client, "/editMessageText", payload)["plantuml"]
+
+    def test_get_solid_bidirectional(self, client):
+        data = self._get(client, "Alice <-> Bob: Sync")
+        assert (data["arrow"], data["isSelf"]) == ("<->", False)
+
+    def test_get_colored_dashed_bidirectional(self, client):
+        data = self._get(client, "Alice <-[#red]-> Bob: <color:red>Sync</color>")
+        assert data == {
+            "text": "Sync",
+            "color": "red",
+            "arrow": "<-->",
+            "isSelf": False,
+        }
+
+    def test_get_other_arrow_is_keep_current(self, client):
+        # ->x renders as line,line,line,text (two cross strokes) and is not
+        # parsed as a message at all, so ->o stands in as the Other_Arrow.
+        data = self._get(client, "Alice ->o Bob: Lost")
+        assert data == {"text": "Lost", "color": "", "arrow": "", "isSelf": False}
+
+    def test_get_self_message(self, client):
+        data = self._get(client, "Alice -> Alice: Think", "polygon")
+        assert (data["arrow"], data["isSelf"]) == ("->", True)
+
+    def test_edit_bidirectional_back_to_forward(self, client):
+        # -> to <-> is TestMessageRoutes.test_edit_message_text_passes_arrow.
+        result = self._edit(client, "Alice <-> Bob: hi", "->")
+        assert result == f"{self.HEAD}Alice -> Bob: hi\n@enduml"
+
+    def test_edit_colored_forward_to_colored_dashed_bidirectional(self, client):
+        result = self._edit(
+            client,
+            "Alice -[#red]> Bob: <color:red>hi</color>",
+            "<-->",
+            element_type="polygon",
+        )
+        assert (
+            result == f"{self.HEAD}Alice <-[#red]-> Bob: <color:red>hi</color>\n@enduml"
+        )
+
+    def test_edit_self_message_ignores_bidirectional(self, client):
+        result = self._edit(client, "Alice -> Alice: self", "<->", "self", "polygon")
+        assert result == f"{self.HEAD}Alice -> Alice: self\n@enduml"
 
 
 class TestArrowColorHelpers:
