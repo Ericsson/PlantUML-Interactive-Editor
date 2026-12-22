@@ -24,11 +24,11 @@
 
 import re
 from dataclasses import dataclass, field
-from typing import Dict, List
+from typing import Dict, Iterator, List, Optional
 
 from pyquery import PyQuery as Pq  # pragma: no cover
 
-from ..shared.svg_style import is_bold
+from ..shared.svg_style import is_bold, style_has
 
 # Style PlantUML gives participant header rects. Used to distinguish them from
 # other rects in the SVG (e.g. activation bars, which use stroke-width:1.0).
@@ -354,6 +354,130 @@ class Participant:
         return cls(name, cx, cy, x, width)
 
 
+def _is_lost_cross_stroke(element: Pq) -> bool:
+    """Whether an SVG element is one stroke of a lost message's ``x`` head.
+
+    PlantUML draws the ``x`` of ``->x``, ``x<-`` and ``<->x`` as two lines of
+    stroke-width 2, where message lines are width 1 and lifelines 0.5.
+    """
+    return element[0].tag == "line" and style_has(element.attr("style"), stroke_width=2)
+
+
+def is_message_text(element: Pq) -> bool:
+    """Whether an SVG element is a line of message text.
+
+    Message text is drawn at font-size 13 and not bold. Bold 13 is a group
+    keyword or divider label, and else labels use 11.
+    """
+    if element[0].tag != "text":
+        return False
+    return element.attr("font-size") == "13" and not is_bold(
+        element.attr("font-weight")
+    )
+
+
+# Shape sequences PlantUML draws for one message, ignoring the strokes of any
+# ``x`` head. Tried in order, so a longer sequence wins over a shorter one it
+# starts with.
+_MESSAGE_PATTERNS = (
+    ("bidirectional", ("polygon", "polygon", "line", "text")),
+    ("self", ("line", "line", "line", "polygon", "text")),
+    ("lost_self", ("line", "line", "line", "text")),
+    ("normal", ("polygon", "line", "text")),
+    ("lost", ("line", "text")),
+)
+_LOST_KINDS = frozenset({"lost", "lost_self"})
+_LONGEST_PATTERN = max(len(tags) for _, tags in _MESSAGE_PATTERNS)
+# How far (in px) the centre of an ``x`` head may be from its message line.
+_CROSS_TOLERANCE = 10.0
+
+
+@dataclass
+class MessageShapes:
+    """The SVG elements PlantUML drew for one message.
+
+    ``shapes`` matches the message's pattern; ``crosses`` holds the strokes of
+    any ``x`` head, which sit among the shapes. ``end`` is the position just
+    past the message in the element list it was read from.
+    """
+
+    kind: str
+    shapes: List[Pq]
+    crosses: List[Pq]
+    end: int
+
+    @property
+    def members(self) -> List[Pq]:
+        return self.shapes + self.crosses
+
+
+def _cross_center_y(crosses: List[Pq]) -> float:
+    ys = [float(c.attr(a)) for c in crosses for a in ("y1", "y2")]
+    return sum(ys) / len(ys)
+
+
+def _is_lost_message(kind: str, shapes: List[Pq], crosses: List[Pq]) -> bool:
+    """Whether a ``lost``/``lost_self`` match really is a lost message.
+
+    Without an arrowhead polygon these patterns are just lines and text, so
+    they also require an ``x`` head drawn on the message line and message text.
+    This keeps a destroy marker (also two width-2 lines) or a divider from
+    being read as a message.
+    """
+    if not crosses or not is_message_text(shapes[-1]):
+        return False
+    if kind == "lost":
+        line_y = float(shapes[0].attr("y1"))
+    else:
+        # A self-message's x head sits on the loop's lower, returning line.
+        line_y = float(shapes[2].attr("y1"))
+    return abs(_cross_center_y(crosses) - line_y) <= _CROSS_TOLERANCE
+
+
+def _match_message(elements: List[Pq], start: int) -> Optional[MessageShapes]:
+    """Match a message drawn from ``elements[start]``, or return ``None``."""
+    positioned: List[tuple[int, Pq]] = []
+    cross_positions: List[tuple[int, Pq]] = []
+    pos = start
+    while pos < len(elements) and len(positioned) < _LONGEST_PATTERN:
+        element = elements[pos]
+        if _is_lost_cross_stroke(element):
+            cross_positions.append((pos, element))
+        else:
+            positioned.append((pos, element))
+        pos += 1
+
+    tags = tuple(element[0].tag for _, element in positioned)
+    for kind, pattern in _MESSAGE_PATTERNS:
+        if tags[: len(pattern)] != pattern:
+            continue
+        end = positioned[len(pattern) - 1][0] + 1
+        shapes = [element for _, element in positioned[: len(pattern)]]
+        crosses = [element for p, element in cross_positions if p < end]
+        if kind in _LOST_KINDS and not _is_lost_message(kind, shapes, crosses):
+            continue
+        return MessageShapes(kind, shapes, crosses, end)
+    return None
+
+
+def iter_message_shapes(elements: List[Pq]) -> Iterator[MessageShapes]:
+    """Yield the shapes of every message in ``elements``, in drawing order.
+
+    The single definition of what a message looks like in the SVG. Message
+    parsing and click resolution both use it, so they count the same messages
+    as :func:`is_message_line` counts in the source; if they disagreed, every
+    message after the first difference would point at the wrong line.
+    """
+    pos = 0
+    while pos < len(elements):
+        match = _match_message(elements, pos)
+        if match is None:
+            pos += 1
+            continue
+        yield match
+        pos = match.end
+
+
 @dataclass
 class Message:
     from_participant: Participant
@@ -439,6 +563,54 @@ class Message:
             cy=cy,
         )
 
+    @classmethod
+    def from_lost_svg(
+        cls,
+        line: Pq,
+        text: Pq,
+        crosses: List[Pq],
+        participants: List["Participant"],
+    ):
+        """for lost messages drawn without an arrowhead (``->x``, ``x<->x``)
+
+        The ``x`` marks the receiving end, so the sender is at the line end
+        furthest from it.
+        """
+        xs = [float(c.attr(a)) for c in crosses for a in ("x1", "x2")]
+        cross_x = sum(xs) / len(xs)
+        x1 = float(line.attr("x1"))
+        x2 = float(line.attr("x2"))
+        start_x, to_x = (x1, x2) if abs(x1 - cross_x) > abs(x2 - cross_x) else (x2, x1)
+
+        return cls(
+            from_participant=_participant_at(participants, start_x),
+            to_participant=_participant_at(participants, to_x),
+            message=text.text(),
+            cy=float(line.attr("y1")),
+        )
+
+    @classmethod
+    def from_shapes(
+        cls, shapes: MessageShapes, participants: List["Participant"]
+    ) -> "Message":
+        """Build a message from the shapes :func:`iter_message_shapes` found."""
+        parts = shapes.shapes
+        if shapes.kind == "bidirectional":
+            poly1, poly2, line, text = parts
+            return cls.from_bidirectional_svg(poly1, poly2, line, text, participants)
+        if shapes.kind == "self":
+            line1, line2, line3, polygon, text = parts
+            return cls.from_self_svg(line1, line2, line3, polygon, text, participants)
+        if shapes.kind == "normal":
+            polygon, line, text = parts
+            return cls.from_normal_svg(polygon, line, text, participants)
+        if shapes.kind == "lost":
+            line, text = parts
+            return cls.from_lost_svg(line, text, shapes.crosses, participants)
+        # lost_self: the loop's first line starts at the sender, like from_self_svg.
+        start = _participant_at(participants, float(parts[0].attr("x1")))
+        return cls(start, start, parts[-1].text(), float(parts[0].attr("y1")))
+
 
 @dataclass
 class Diagram:
@@ -509,39 +681,10 @@ class Diagram:
     def _parse_messages(self, svg, puml):
         """Parse messages from svg"""
         elements = list(svg("*").items())
-        i = 0
-        parsed_messages = []
-
-        while i < len(elements):
-            group = elements[i : i + 5]
-            tags = [el[0].tag for el in group]
-
-            if tags[:4] == ["polygon", "polygon", "line", "text"]:
-                polygon1, polygon2, line, text = group[:4]
-                parsed_messages.append(
-                    Message.from_bidirectional_svg(
-                        polygon1, polygon2, line, text, self.participants
-                    )
-                )
-                i += 4
-            elif tags[:5] == ["line", "line", "line", "polygon", "text"]:
-                line1, line2, line3, polygon, text = group[:5]
-                parsed_messages.append(
-                    Message.from_self_svg(
-                        line1, line2, line3, polygon, text, self.participants
-                    )
-                )
-                i += 5
-            elif tags[:3] == ["polygon", "line", "text"]:
-                polygon, line, text = group[:3]
-                parsed_messages.append(
-                    Message.from_normal_svg(polygon, line, text, self.participants)
-                )
-                i += 3
-            else:
-                i += 1
-
-        self.messages.extend(parsed_messages)
+        self.messages.extend(
+            Message.from_shapes(shapes, self.participants)
+            for shapes in iter_message_shapes(elements)
+        )
         self._assign_message_indexes(puml)
 
     def _assign_message_indexes(self, puml: str):
