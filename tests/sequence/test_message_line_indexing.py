@@ -34,10 +34,11 @@ alignment is validated against the exact SVG the app parses at runtime.
 """
 
 import pytest
-from plantuml_gui.sequence.classes import Diagram, is_message_line
+from plantuml_gui.sequence.classes import Diagram, is_message_line, iter_message_shapes
 from plantuml_gui.sequence.message import (
     delete_message,
     get_message_positions,
+    get_message_text,
 )
 from plantuml_gui.sequence.note import add_note
 from plantuml_gui.shared.render import _create_svg_from_uml
@@ -94,26 +95,10 @@ def _nth_message_element(svg_inner, message_index):
     Uses the same element grouping as Diagram._parse_messages so the returned
     element resolves back to that message via index_of_clicked_message.
     """
-    d = Pq(svg_inner)
-    elements = list(d("*").items())
-    i = 0
-    count = 0
-    while i < len(elements):
-        group = elements[i : i + 5]
-        tags = [el[0].tag for el in group]
-        if tags[:4] == ["polygon", "polygon", "line", "text"]:
-            step, text = 4, group[3]
-        elif tags[:5] == ["line", "line", "line", "polygon", "text"]:
-            step, text = 5, group[4]
-        elif tags[:3] == ["polygon", "line", "text"]:
-            step, text = 3, group[2]
-        else:
-            i += 1
-            continue
+    elements = list(Pq(svg_inner)("*").items())
+    for count, shapes in enumerate(iter_message_shapes(elements)):
         if count == message_index:
-            return str(text)
-        count += 1
-        i += step
+            return str(shapes.shapes[-1])
     return None
 
 
@@ -270,3 +255,72 @@ def test_is_message_line_accepts_every_arrow_direction(line):
 )
 def test_is_message_line_rejects_non_messages(line):
     assert is_message_line(line) is False
+
+
+# Lost messages: an ``x`` head is drawn as two width-2 lines, and without an
+# arrowhead polygon a ``->x`` used to match no message pattern. Its source line
+# was still counted, so every later message pointed at the line above it.
+LOST_ARROWS = [
+    "A ->x B",
+    "A -->x B",
+    "A -[#red]>x B",
+    "A x<- B",
+    "A x<-- B",
+    "A <->x B",
+    "A x<-> B",
+    "A x<->x B",
+    "A ->x A",
+    "A <->x A",
+    "A x<->x A",
+]
+
+
+def _text_of(inner, label):
+    """outerHTML of the message <text> whose content is ``label``."""
+    text = next(t for t in Pq(inner)("text").items() if t.text() == label)
+    return text.outer_html()
+
+
+@pytest.mark.parametrize("arrow", LOST_ARROWS)
+def test_lost_message_keeps_later_messages_aligned(arrow):
+    """A lost message and the messages around it map to their own lines."""
+    puml = f"@startuml\nA -> B: before\n{arrow}: lost\nA <- B: after\n@enduml"
+    inner = _svg_inner(puml)
+    diagram = Diagram.from_svg(inner, puml)
+
+    assert [m.index for m in diagram.messages] == [1, 2, 3]
+    assert get_message_text(puml, inner, _text_of(inner, "after")) == "after"
+    assert get_message_text(puml, inner, _text_of(inner, "lost")) == "lost"
+
+    result = delete_message(puml, inner, _text_of(inner, "after"))
+    assert result.splitlines() == [
+        "@startuml",
+        "A -> B: before",
+        f"{arrow}: lost",
+        "@enduml",
+    ]
+
+
+def test_lost_message_endpoints():
+    """``A ->x B`` is sent by A towards B; a lost self-message stays on A."""
+    puml = "@startuml\nparticipant A\nparticipant B\nA ->x B: l\nB ->x B: s\n@enduml"
+    diagram = Diagram.from_svg(_svg_inner(puml), puml)
+
+    lost, lost_self = diagram.messages
+    assert (lost.from_participant.name, lost.to_participant.name) == ("A", "B")
+    assert (lost_self.from_participant.name, lost_self.to_participant.name) == (
+        "B",
+        "B",
+    )
+
+
+def test_destroy_marker_is_not_a_message():
+    """A destroy ``X`` (also two width-2 lines) doesn't shift the messages."""
+    puml = (
+        "@startuml\nA -> B: one\nactivate B\nB -> A: two\ndestroy B\n"
+        "A -> A: three\nA -> B: four\n@enduml"
+    )
+    diagram = Diagram.from_svg(_svg_inner(puml), puml)
+
+    assert [m.message for m in diagram.messages] == ["one", "two", "three", "four"]
+    assert [m.index for m in diagram.messages] == [1, 3, 5, 6]

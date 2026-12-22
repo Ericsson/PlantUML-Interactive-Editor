@@ -27,8 +27,14 @@ from typing import Dict, List, NamedTuple
 
 from pyquery import PyQuery as Pq
 
-from ..shared.svg_style import is_bold
-from .classes import Diagram, Message, Participant, find_arrow
+from .classes import (
+    Diagram,
+    Message,
+    Participant,
+    find_arrow,
+    is_message_text,
+    iter_message_shapes,
+)
 from .insertion import find_insertion_index
 from .util import (
     escape_multiline_text,
@@ -119,60 +125,38 @@ def _is_continuation_text(element: Pq) -> bool:
 
     A multi-line message (``A -> B: a\\nb``) renders its text as several
     <text> siblings following the message's shape group. They are plain
-    message text (font-size 13, not bold - bold marks a group keyword/label)
-    and, unlike the group's first line, aren't part of any tag pattern, so
-    they must be explicitly attributed to their message.
+    message text (see :func:`is_message_text`) and, unlike the group's first
+    line, aren't part of any tag pattern, so they must be explicitly
+    attributed to their message.
     """
-    if element[0].tag != "text":
-        return False
-    return element.attr("font-size") == "13" and not is_bold(
-        element.attr("font-weight")
-    )
+    return is_message_text(element)
 
 
 def index_of_clicked_message(svg: str, svgelement: str) -> int:
     """Find the 1-based index of the message containing the clicked SVG element.
 
-    Iterates SVG elements using the same grouping logic as Diagram._parse_messages,
-    checking if the clicked element matches any element in each message group.
-    Continuation text lines of a multi-line message (rendered as extra <text>
-    siblings after the group) are attributed to that same message, so a click on
-    any line of the text resolves to it.
+    Walks the messages with :func:`iter_message_shapes`, the same grouping
+    Diagram._parse_messages uses, checking if the clicked element matches any
+    element drawn for each message. Continuation text lines of a multi-line
+    message (rendered as extra <text> siblings after the group) are attributed
+    to that same message, so a click on any line of the text resolves to it.
     """
     d = Pq(svg)
     clicked = Pq(svgelement)
     elements = list(d("*").items())
-    i = 0
-    message_index = 0
 
-    while i < len(elements):
-        group = elements[i : i + 5]
-        tags = [el[0].tag for el in group]
-
-        if tags[:4] == ["polygon", "polygon", "line", "text"]:
-            members = list(group[:4])
-            j = i + 4
-        elif tags[:5] == ["line", "line", "line", "polygon", "text"]:
-            members = list(group[:5])
-            j = i + 5
-        elif tags[:3] == ["polygon", "line", "text"]:
-            members = list(group[:3])
-            j = i + 3
-        else:
-            i += 1
-            continue
-
-        message_index += 1
+    for message_index, shapes in enumerate(iter_message_shapes(elements), start=1):
+        members = shapes.members
         # Attribute any trailing continuation text lines to this message. The
-        # next message always starts with a polygon/line and a note with its
-        # shape, so a bare <text> here can only be this message's extra line.
+        # next message always starts with a shape, so a bare message <text>
+        # here can only be this message's extra line.
+        j = shapes.end
         while j < len(elements) and _is_continuation_text(elements[j]):
             members.append(elements[j])
             j += 1
         for el in members:
             if _svg_element_matches(el, clicked):
                 return message_index
-        i = j
 
     return -1
 
