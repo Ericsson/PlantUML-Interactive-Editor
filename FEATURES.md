@@ -74,6 +74,7 @@ but adding them to the PlantUML code should still work.
   - Message color, chosen when adding or editing a message (Color dropdown; a preset palette or None); colors both the arrow (`-[#color]>`) and the text (`<color:color>`)
   - Delete message (right-click message → Delete Message)
   - Self-messages supported (same participant as sender and receiver)
+  - Lost messages (`->x`, `x<-`, `<->x`, ...) can be edited and deleted like any other message
   - Messages inserted at correct vertical position between existing messages
 - Notes
   - Add note from lifeline context menu, choosing a type (Note, Hexagonal, or Rectangular) then a placement (over, left of, right of, spanning)
