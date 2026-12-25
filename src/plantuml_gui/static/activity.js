@@ -1908,7 +1908,7 @@ async function setHandlersForActivityDiagram(pumlcontent, element, renderId) {
                     }
                 });
 
-                handleContextMenuPoly(pumlcontent, svg, svgelement) // adds the correct context menu depending on if its an if or repeat
+                handleContextMenuPoly(pumlcontent, svg, svgelement) // adds the correct context menu depending on if it's an if or repeat
 
 
                 let polycolor = ""
@@ -2250,7 +2250,7 @@ async function setHandlersForActivityDiagram(pumlcontent, element, renderId) {
                     !styleHas(svgelements[index - 1], {stroke: '#000000', 'stroke-width': 1.5}) &&
                     !styleHas(svgelements[index - 1], {stroke: '#181818', 'stroke-width': 1})
                 ) {
-                    // We remove the pointer event for text elements unless its an arrow label, clickable link, group label or the title
+                    // We remove the pointer event for text elements unless it's an arrow label, clickable link, group label or the title
                     svgelements[index].style.pointerEvents = 'none';
                 }
             }

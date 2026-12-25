@@ -16,6 +16,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Internal
 
+- Fixed typos in activity diagram code comments.
+
 - Added opt-in, anonymous visit counting (`shared/visits.py`), off unless configured.
 
 - Element classifiers compare style and font-weight values with the new `style_has`/`styleHas` and `is_bold`/`isBold` (`shared/svg_style.py`, `static/svg-style.js`) instead of strings.
