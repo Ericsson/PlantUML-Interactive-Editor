@@ -71,7 +71,7 @@ def findforkbounds(lines, count):
                     break
             if (
                 clean_line == "end fork"
-            ):  # if its an end merge there wasnt an extra count due to the rect.
+            ):  # if it's an end merge there wasn't an extra count due to the rect.
                 count -= 1
         index += 1
     return start_fork, end_fork
@@ -79,7 +79,7 @@ def findforkbounds(lines, count):
 
 def forkcount(svgchunklist: list[SvgChunk], clickedelement: RectElement):
     count = 0
-    for svgchunk in svgchunklist:  # counts occurances of poly chunks (if statements)
+    for svgchunk in svgchunklist:  # counts occurrences of poly chunks (if statements)
         count += 1
         if svgchunk.object == clickedelement:
             print("found clicked fork")

@@ -405,7 +405,7 @@ def get_line_for_adding_into_if(
 
 def polyelementcount(svgchunklist: list[SvgChunk], clickedelement: PolyElement):
     count = 0
-    for svgchunk in svgchunklist:  # counts occurances of poly chunks (if statements)
+    for svgchunk in svgchunklist:  # counts occurrences of poly chunks (if statements)
         if svgchunk.text_elements and not checkifwhile(svgchunk):
             count += 1
         if svgchunk.object == clickedelement:

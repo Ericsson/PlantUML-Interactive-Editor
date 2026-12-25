@@ -34,7 +34,7 @@ def note_count(svg, clickedelement):
         path = Pq(path)
         if (
             path[0].get("style") == "pointer-events: none;"
-        ):  # to make sure the path creating the text inside connectors doesnt affect note count
+        ):  # to make sure the path creating the text inside connectors doesn't affect note count
             continue
         path_svg = str(path)
         path_svg = path_svg[:-2] + "></path>"

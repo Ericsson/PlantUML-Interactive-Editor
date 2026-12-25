@@ -176,7 +176,7 @@ def get_while_line(puml, svgchunklist, clickedelement):
 
 def whilecount(svgchunklist: list[SvgChunk], clickedelement: PolyElement):
     count = 0
-    for svgchunk in svgchunklist:  # counts occurances of while polys
+    for svgchunk in svgchunklist:  # counts occurrences of while polys
         if svgchunk.text_elements and checkifwhile(svgchunk):
             count += 1
         if svgchunk.object == clickedelement:
