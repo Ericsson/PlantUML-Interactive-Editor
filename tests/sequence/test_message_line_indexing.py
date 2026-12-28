@@ -37,6 +37,8 @@ import pytest
 from plantuml_gui.sequence.classes import Diagram, is_message_line, iter_message_shapes
 from plantuml_gui.sequence.message import (
     delete_message,
+    edit_message_text,
+    get_message_label,
     get_message_positions,
     get_message_text,
 )
@@ -324,3 +326,69 @@ def test_destroy_marker_is_not_a_message():
 
     assert [m.message for m in diagram.messages] == ["one", "two", "three", "four"]
     assert [m.index for m in diagram.messages] == [1, 3, 5, 6]
+
+
+# Arrows whose head PlantUML draws as lines, not a polygon (open ``>>`` heads
+# and ``\\``/``/`` half heads), plus a half head that is a polygon (``-/``).
+LINE_HEAD_ARROWS = [
+    "A ->> B",
+    "A -->> B",
+    "A <<- B",
+    "A -[#red]>> B",
+    "A <<->> B",
+    "A -\\\\ B",
+    "A -/ B",
+    "A -// B",
+    "A \\\\- B",
+    "A //-- B",
+    "A -//o B",
+    "A ->> A",
+    "A -\\\\ A",
+]
+
+
+@pytest.mark.parametrize("arrow", LINE_HEAD_ARROWS)
+def test_line_head_message_keeps_later_messages_aligned(arrow):
+    """Open and half arrowheads are messages too, so later ones stay aligned
+    and the message itself can be edited and deleted."""
+    puml = f"@startuml\nA -> B: before\n{arrow}: odd\nA <- B: after\n@enduml"
+    inner = _svg_inner(puml)
+    diagram = Diagram.from_svg(inner, puml)
+
+    assert [m.index for m in diagram.messages] == [1, 2, 3]
+    assert get_message_text(puml, inner, _text_of(inner, "odd")) == "odd"
+    assert get_message_text(puml, inner, _text_of(inner, "after")) == "after"
+
+    result = delete_message(puml, inner, _text_of(inner, "odd"))
+    assert result.splitlines() == [
+        "@startuml",
+        "A -> B: before",
+        "A <- B: after",
+        "@enduml",
+    ]
+
+
+def test_open_head_message_endpoints():
+    """``A ->> B`` goes from A to B, ``A <<- B`` from B to A."""
+    puml = "@startuml\nparticipant A\nparticipant B\nA ->> B: f\nA <<- B: r\n@enduml"
+    forward, reverse = Diagram.from_svg(_svg_inner(puml), puml).messages
+    assert (forward.from_participant.name, forward.to_participant.name) == ("A", "B")
+    assert (reverse.from_participant.name, reverse.to_participant.name) == ("B", "A")
+
+
+def test_line_head_arrow_is_offered_as_other_arrow():
+    """The Edit Message dialog gets the arrow for its fifth button, and an
+    edit with no arrow chosen keeps it."""
+    puml = "@startuml\nparticipant A\nparticipant B\nA -[#red]>> B: <color:red>odd</color>\n@enduml"
+    inner = _svg_inner(puml)
+    element = _text_of(inner, "odd")
+
+    label = get_message_label(puml, inner, element)
+    assert (label.text, label.arrow, label.other_arrow, label.color) == (
+        "odd",
+        "",
+        "->>",
+        "red",
+    )
+    result = edit_message_text(puml, inner, element, "new", arrow="")
+    assert result.splitlines()[3] == "A -[#red]>> B: <color:red>new</color>"
