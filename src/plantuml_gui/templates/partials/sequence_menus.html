@@ -39,6 +39,35 @@
                       <label for="participant-message-color-select" class="col-form-label">Message color:</label>
                       {{ color_select('participant-message-color-select') }}
                   </div>
+                  <div class="form-group" id="participant-message-arrow-group">
+                      <label class="col-form-label d-block">Message arrow:</label>
+                      {# Bootstrap 4.6 radio toggle buttons; each draws its arrow. The
+                         last one is shown only when editing a message whose arrow the
+                         editor doesn't manage (e.g. ->o); its value "" keeps that arrow. #}
+                      <div class="btn-group-toggle message-arrow-toggle" data-toggle="buttons"
+                          role="radiogroup" aria-label="Message arrow">
+                          <label class="btn message-arrow-option" title="Solid" aria-label="Solid">
+                              <input type="radio" name="participant-message-arrow" value="-&gt;" autocomplete="off">
+                              <svg viewBox="0 0 40 12" width="40" height="12" aria-hidden="true"><line x1="2" y1="6" x2="32" y2="6"/><polygon points="38,6 31,2.5 31,9.5"/></svg>
+                          </label>
+                          <label class="btn message-arrow-option" title="Dashed" aria-label="Dashed">
+                              <input type="radio" name="participant-message-arrow" value="--&gt;" autocomplete="off">
+                              <svg viewBox="0 0 40 12" width="40" height="12" aria-hidden="true"><line x1="2" y1="6" x2="32" y2="6" stroke-dasharray="4,3"/><polygon points="38,6 31,2.5 31,9.5"/></svg>
+                          </label>
+                          <label class="btn message-arrow-option" title="Solid, both directions" aria-label="Solid, both directions">
+                              <input type="radio" name="participant-message-arrow" value="&lt;-&gt;" autocomplete="off">
+                              <svg viewBox="0 0 40 12" width="40" height="12" aria-hidden="true"><line x1="8" y1="6" x2="32" y2="6"/><polygon points="2,6 9,2.5 9,9.5"/><polygon points="38,6 31,2.5 31,9.5"/></svg>
+                          </label>
+                          <label class="btn message-arrow-option" title="Dashed, both directions" aria-label="Dashed, both directions">
+                              <input type="radio" name="participant-message-arrow" value="&lt;--&gt;" autocomplete="off">
+                              <svg viewBox="0 0 40 12" width="40" height="12" aria-hidden="true"><line x1="8" y1="6" x2="32" y2="6" stroke-dasharray="4,3"/><polygon points="2,6 9,2.5 9,9.5"/><polygon points="38,6 31,2.5 31,9.5"/></svg>
+                          </label>
+                          <label class="btn message-arrow-option" id="participant-message-arrow-other" title="Keep current arrow" style="display:none">
+                              <input type="radio" name="participant-message-arrow" value="" autocomplete="off">
+                              <code class="message-arrow-other-text"></code>
+                          </label>
+                      </div>
+                  </div>
               </form>
           </div>
           <div class="modal-footer justify text-14">
@@ -76,8 +105,7 @@
 </div>
 
 <div class="dropdown-menu" id="sequence-menu">
-  <li><a class="dropdown-item" href="#" id="addMessageSolid">Add Message <span style="display:inline-block;width:20px;border-top:2px solid #333;vertical-align:middle;margin-left:4px"></span></a></li>
-  <li><a class="dropdown-item" href="#" id="addMessageDashed">Add Message <span style="display:inline-block;width:20px;border-top:2px dashed #333;vertical-align:middle;margin-left:4px"></span></a></li>
+  <li><a class="dropdown-item" href="#" id="seq-addMessage">Add Message &rarr;</a></li>
   <li><a class="dropdown-item" href="#" id="seq-addActivation">Activate <span style="display:inline-block;width:6px;height:14px;background:#fff;border:1px solid #333;vertical-align:middle;margin-left:4px"></span></a></li>
   <li><a class="dropdown-item" href="#" id="seq-addNote">Add Note &#9998;</a></li>
   <li><a class="dropdown-item" href="#" id="seq-addGroup">Add Group &#9634;</a></li>

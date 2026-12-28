@@ -67,8 +67,10 @@ but adding them to the PlantUML code should still work.
   - Rename participant, including to a name containing spaces or dashes (`-`): the participant is given a short alias automatically (`participant "Space Room" as SpaceRoom`, `participant "web-server" as WebServer`) and the messages, notes and activations that refer to it are updated to match. Renaming a participant that already has an alias changes only its label. Text that merely mentions the old name (message text, note bodies) is left untouched
   - Delete participant (cascades to messages)
 - Messages
-  - Add message between participants (hover lifeline → right-click → ghost arrow → click destination)
+  - Add message between participants (hover lifeline → right-click → Add Message → ghost arrow → click destination → dialog)
+  - The Add and Edit Message dialogs choose the arrow with picture buttons: solid (`->`), dashed (`-->`), and solid (`<->`) or dashed (`<-->`) bidirectional. Add preselects solid, so a plain message needs no extra click; Edit preselects the message's arrow and keeps its color and text when the arrow changes. On a self-message the bidirectional buttons are disabled
   - Edit message text (right-click message → Edit Message)
+  - A message with another arrow (`->o`, `->>`, `<-`, ...) shows a fifth button with that arrow, preselected; leaving it selected keeps the arrow
   - Message color, chosen when adding or editing a message (Color dropdown; a preset palette or None); colors both the arrow (`-[#color]>`) and the text (`<color:color>`)
   - Delete message (right-click message → Delete Message)
   - Self-messages supported (same participant as sender and receiver)

@@ -294,7 +294,7 @@ class TestDeleteActivationFlow:
         state = page.evaluate("""() => ({
             menu: document.getElementById('sequence-menu').style.display,
             del: document.getElementById('seq-deleteActivation-item').style.display,
-            addMsg: document.getElementById('addMessageSolid') !== null,
+            addMsg: document.getElementById('seq-addMessage') !== null,
             activate: document.getElementById('seq-addActivation') !== null
         })""")
         # Full lifeline menu is shown, with the Delete item now visible.

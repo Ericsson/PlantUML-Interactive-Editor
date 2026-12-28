@@ -656,14 +656,14 @@ function messageOperationEventListeners() {
                 })
             });
             const data = await response.json();
-            messageEditMode = true;
-            $('#participant-modalForm .modal-title').text('Edit Message');
-            $('#participant-message-text').val(data.text);
-            document.getElementById('participant-message-color-group').style.display = 'block';
-            setColorSelect(document.getElementById('participant-message-color-select'), data.color);
-            $('#participant-modalForm').modal('show');
-            $('#participant-modalForm').on('shown.bs.modal', function() {
-                $('#participant-message-text').trigger('focus');
+            openMessageDialog({
+                mode: 'edit',
+                title: 'Edit Message',
+                text: data.text,
+                color: data.color,
+                arrow: data.arrow,
+                otherArrow: data.otherArrow,
+                isSelf: data.isSelf,
             });
         } catch (error) {
             displayErrorMessage(`Error with fetch API: ${error.message}`, error);
