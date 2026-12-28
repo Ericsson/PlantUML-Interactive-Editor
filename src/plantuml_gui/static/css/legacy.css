@@ -19,3 +19,71 @@ Copyright (c) 2026 Ericsson
     position: absolute;
     background-color: #56596a;
 }
+
+/* Arrow picker in the message dialog (#participant-modalForm): Bootstrap 4.6
+   radio toggle buttons (the plugin sets .active/.focus on the label), drawn as
+   separate tiles. Each tile's inline SVG takes its color from the tile, so the
+   selected arrow turns accent blue along with its border. */
+.message-arrow-toggle {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.message-arrow-toggle .message-arrow-option {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 64px;
+    height: 36px;
+    padding: 0;
+    color: var(--text-secondary);
+    background: var(--panel-bg);
+    border: 1px solid rgba(0, 0, 0, 0.15);
+    border-radius: var(--radius-panel);
+    box-shadow: none;
+    transition: background-color 0.12s, border-color 0.12s, color 0.12s;
+}
+
+.message-arrow-option svg line {
+    stroke: currentColor;
+    stroke-width: 1.5;
+    stroke-linecap: round;
+}
+
+.message-arrow-option svg polygon {
+    fill: currentColor;
+}
+
+.message-arrow-toggle .message-arrow-option:hover {
+    color: var(--text-primary);
+    background: var(--btn-hover-bg);
+    border-color: rgba(0, 0, 0, 0.25);
+}
+
+.message-arrow-toggle .message-arrow-option.active {
+    color: var(--accent-text);
+    background: var(--accent-bg);
+    border-color: var(--accent-text);
+    box-shadow: inset 0 0 0 1px var(--accent-text);
+}
+
+/* Keyboard focus (the radio itself is visually hidden by Bootstrap). */
+.message-arrow-toggle .message-arrow-option.focus {
+    outline: none;
+    box-shadow: 0 0 0 3px var(--accent-border);
+}
+
+.message-arrow-toggle .message-arrow-option.active.focus {
+    box-shadow: inset 0 0 0 1px var(--accent-text), 0 0 0 3px var(--accent-border);
+}
+
+.message-arrow-toggle .message-arrow-option.disabled {
+    opacity: 0.35;
+    pointer-events: none;
+}
+
+.message-arrow-option code {
+    color: inherit;
+    font-size: 13px;
+}

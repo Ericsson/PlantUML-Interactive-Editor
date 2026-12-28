@@ -32,6 +32,7 @@ from plantuml_gui.sequence.message import (
     _apply_arrow_color,
     _arrow_color_from_line,
     _message_text_from_line,
+    _other_arrow_from_line,
     _unwrap_text_color,
     _wrap_text_color,
     add_message,
@@ -180,7 +181,25 @@ class TestGetMessageLabel:
 
     def test_other_arrow_is_empty(self):
         puml = "@startuml\nparticipant Alice\nparticipant Bob\nAlice ->o Bob: Lost\n@enduml"
-        assert self._label(puml, "line").arrow == ""
+        label = self._label(puml, "line")
+        assert (label.arrow, label.other_arrow) == ("", "->o")
+
+    def test_other_arrow_color_is_stripped(self):
+        puml = "@startuml\nparticipant Alice\nparticipant Bob\nAlice -[#red]>o Bob: <color:red>Lost</color>\n@enduml"
+        label = self._label(puml, "line")
+        assert (label.arrow, label.other_arrow, label.color) == ("", "->o", "red")
+
+    def test_async_arrow_is_other_arrow(self):
+        # ->> has an open head, which the SVG helper can't pick out, so the
+        # line parser is checked directly.
+        assert _other_arrow_from_line("Alice ->> Bob: Async") == "->>"
+        assert _other_arrow_from_line("Alice -> Bob: Sync") == ""
+
+    def test_managed_arrow_has_no_other_arrow(self):
+        puml = (
+            "@startuml\nparticipant Alice\nparticipant Bob\nAlice --> Bob: Hi\n@enduml"
+        )
+        assert self._label(puml).other_arrow == ""
 
     def test_self_message(self):
         puml = "@startuml\nparticipant Alice\nparticipant Bob\nAlice -> Alice: Think\n@enduml"
@@ -336,6 +355,7 @@ class TestMessageRoutes:
             "color": "red",
             "arrow": "-->",
             "isSelf": False,
+            "otherArrow": "",
         }
 
     def test_edit_message_text_passes_arrow(self, client):
@@ -489,6 +509,32 @@ class TestBidirectionalAddRoute:
             "Bob -> Alice: Second\n@enduml"
         )
 
+    def test_unmanaged_arrow_falls_back_to_solid(self, client):
+        result = self._add(client, f"{self.HEAD}@enduml", "->x")
+        assert result == f"{self.HEAD}Alice -> Bob: hi\n@enduml"
+
+    def test_junk_arrow_falls_back_to_solid(self, client):
+        result = self._add(client, f"{self.HEAD}@enduml", "; @enduml")
+        assert result == f"{self.HEAD}Alice -> Bob: hi\n@enduml"
+
+    def test_bidirectional_self_message_falls_back_to_solid(self, client):
+        puml = f"{self.HEAD}@enduml"
+        svg = extract_g_inner(_create_svg_from_uml(puml))
+        x = int(float(re.findall(r'<line[^>]*x1="([\d.]+)"', svg)[0]))
+        result = _post(
+            client,
+            "/addMessage",
+            {
+                "plantuml": puml,
+                "svg": svg,
+                "message": "hi",
+                "firstcoordinates": [x, 40],
+                "secondcoordinates": [x, 40],
+                "arrowtype": "<-->",
+            },
+        )["plantuml"]
+        assert result == f"{self.HEAD}Alice -> Alice: hi\n@enduml"
+
 
 class TestBidirectionalMessageRoutes:
     """/getMessageText and /editMessageText arrow handling (Requirements 3.3, 4.x)."""
@@ -521,13 +567,20 @@ class TestBidirectionalMessageRoutes:
             "color": "red",
             "arrow": "<-->",
             "isSelf": False,
+            "otherArrow": "",
         }
 
-    def test_get_other_arrow_is_keep_current(self, client):
+    def test_get_other_arrow(self, client):
         # ->x renders as line,line,line,text (two cross strokes) and is not
         # parsed as a message at all, so ->o stands in as the Other_Arrow.
         data = self._get(client, "Alice ->o Bob: Lost")
-        assert data == {"text": "Lost", "color": "", "arrow": "", "isSelf": False}
+        assert data == {
+            "text": "Lost",
+            "color": "",
+            "arrow": "",
+            "isSelf": False,
+            "otherArrow": "->o",
+        }
 
     def test_get_self_message(self, client):
         data = self._get(client, "Alice -> Alice: Think", "polygon")

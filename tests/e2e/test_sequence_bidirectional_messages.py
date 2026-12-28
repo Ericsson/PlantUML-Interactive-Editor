@@ -22,16 +22,16 @@
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
 
-"""E2E tests for adding bidirectional messages through the lifeline menu and
-for the arrow selector in the Edit Message dialog."""
+
+"""E2E tests for the arrow toggle buttons in the message dialog, which Add
+Message and Edit Message share."""
 
 import json
 import re
 
 from playwright.sync_api import expect
 
-from .test_sequence_message_interactions import _choose_arrow
-from .test_sequence_note_menu import _open_sequence_demo, _right_click_lifeline
+from .test_sequence_message_interactions import _TO_CLIENT_JS, _start_add_message
 
 # One message per arrow kind. `->o` stands in for an Other_Arrow: `->x` isn't
 # clickable in the diagram because of a parser limitation outside this feature.
@@ -46,22 +46,73 @@ Alice ->o Bob: circ
 Alice -> Alice: selfie
 @enduml"""
 
+EMPTY_PUML = """@startuml
+participant Alice
+participant Bob
+@enduml"""
 
-def _load(page, puml):
+MANAGED = ("->", "-->", "<->", "<-->")
+LABELS = {
+    "->": "Solid",
+    "-->": "Dashed",
+    "<->": "Solid, both directions",
+    "<-->": "Dashed, both directions",
+}
+
+
+def _load(page, puml, marker):
+    """Render `puml` and wait until its lifelines (and `marker` text) are in."""
     page.evaluate(f"setPuml({json.dumps(puml)})")
-    expect(page.locator("#colb svg")).to_contain_text("selfie")
+    if marker:
+        expect(page.locator("#colb svg")).to_contain_text(marker)
+    else:
+        page.wait_for_function("() => messagePositions.length === 0")
+    page.wait_for_function(
+        "() => participantLifelines.map(l => l.name).join() === 'Alice,Bob'"
+    )
 
 
 def _lines(page):
     return page.evaluate("editor.session.getValue()").splitlines()
 
 
+def _radio(page, value):
+    return page.locator(
+        f'#participant-modalForm input[name="participant-message-arrow"][value="{value}"]'
+    )
+
+
+def _button(page, arrow):
+    return page.locator(f'#participant-modalForm label[title="{LABELS[arrow]}"]')
+
+
+def _other_button(page):
+    return page.locator("#participant-message-arrow-other")
+
+
+def _selected(page):
+    return page.evaluate("() => selectedMessageArrow()")
+
+
 def _open_edit(page, text):
     page.locator("#colb text", has_text=re.compile(f"^{text}$")).click(button="right")
     expect(page.locator("#message-menu")).to_be_visible()
     page.click("#editMessage")
+    expect(page.locator("#participant-modalForm")).to_be_visible()
     expect(page.locator("#participant-message-text")).to_have_value(text)
-    expect(page.locator("#participant-message-arrow-group")).to_be_visible()
+
+
+def _open_add(page, from_index, to_index):
+    """Right-click a lifeline, choose Add Message and click the destination."""
+    lifelines = page.evaluate("() => participantLifelines")
+    origin, dest = lifelines[from_index], lifelines[to_index]
+    ox, oy = page.evaluate(_TO_CLIENT_JS, [origin["cx"], origin["yTop"] + 5])
+    page.mouse.click(ox, oy, button="right")
+    expect(page.locator("#sequence-menu")).to_be_visible()
+    _start_add_message(page)
+    dx, dy = page.evaluate(_TO_CLIENT_JS, [dest["cx"], dest["yTop"] + 5])
+    page.mouse.click(dx, dy)
+    expect(page.locator("#participant-modalForm")).to_be_visible()
 
 
 def _close_modal(page):
@@ -69,48 +120,67 @@ def _close_modal(page):
     expect(page.locator("#participant-modalForm")).to_be_hidden()
 
 
-def _option(page, value):
-    return page.locator(f'#participant-message-arrow-select option[value="{value}"]')
+def _submit(page, text, expected_line):
+    page.fill("#participant-message-text", text)
+    page.click("#submit-participant-message")
+    page.wait_for_function(
+        "(line) => editor.session.getValue().split('\\n').includes(line)",
+        arg=expected_line,
+        timeout=15000,
+    )
 
 
-class TestAddBidirectionalMessage:
-    def test_add_solid_bidirectional_through_modal(self, app_url, page):
-        _open_sequence_demo(page)
-        _right_click_lifeline(page, lifeline_index=0)
-        _choose_arrow(page, "#addMessageBidirectional")
-
-        # Click Bob's lifeline just below his header box (on-screen rect, so
-        # panzoom's transform is already accounted for).
-        x, y = page.evaluate(
-            """() => {
-                const cx = participantLifelines[1].cx;
-                const box = Array.from(document.querySelectorAll('#colb svg rect'))
-                    .filter(r => r.hasAttribute('rx') && Math.abs(
-                        parseFloat(r.getAttribute('x')) +
-                        parseFloat(r.getAttribute('width')) / 2 - cx) <= 3)
-                    .map(r => r.getBoundingClientRect())
-                    .sort((a, b) => a.top - b.top)[0];
-                return [box.x + box.width / 2, box.bottom + 15];
-            }"""
-        )
-        page.mouse.click(x, y)
-        page.wait_for_selector("#participant-modalForm.show", timeout=15000)
-
-        # The arrow selector belongs to the edit flow only.
-        expect(page.locator("#participant-message-arrow-group")).to_be_hidden()
-
-        page.fill("#participant-message-text", "two way")
-        page.click("#submit-participant-message")
-        page.wait_for_function(
-            "() => editor.session.getValue().includes('two way')", timeout=15000
-        )
-        assert "Alice <-> Bob: two way" in _lines(page)
+class TestArrowButtons:
+    def test_each_button_draws_its_arrow(self, app_url, page):
+        _load(page, EMPTY_PUML, None)
+        _open_add(page, 0, 1)
+        for arrow in MANAGED:
+            button = _button(page, arrow)
+            expect(button).to_be_visible()
+            expect(button).to_have_attribute("aria-label", LABELS[arrow])
+            heads = button.locator("svg polygon").count()
+            assert heads == (2 if arrow.startswith("<") else 1)
+            dashed = button.locator("svg line[stroke-dasharray]").count()
+            assert dashed == (1 if "--" in arrow else 0)
 
 
-class TestEditMessageArrowSelector:
+class TestAddMessageArrow:
+    def test_defaults_to_solid(self, app_url, page):
+        _load(page, EMPTY_PUML, None)
+        _open_add(page, 0, 1)
+
+        assert _selected(page) == "->"
+        expect(_button(page, "->")).to_have_class(re.compile(r"\bactive\b"))
+        expect(_other_button(page)).to_be_hidden()
+        for arrow in MANAGED:
+            expect(_radio(page, arrow)).to_be_enabled()
+
+        _submit(page, "plain", "Alice -> Bob: plain")
+
+    def test_one_click_picks_bidirectional(self, app_url, page):
+        _load(page, EMPTY_PUML, None)
+        _open_add(page, 0, 1)
+
+        _button(page, "<->").click()
+        assert _selected(page) == "<->"
+
+        _submit(page, "two way", "Alice <-> Bob: two way")
+
+    def test_self_message_disables_bidirectional(self, app_url, page):
+        _load(page, EMPTY_PUML, None)
+        _open_add(page, 0, 0)
+
+        expect(_radio(page, "<->")).to_be_disabled()
+        expect(_radio(page, "<-->")).to_be_disabled()
+        expect(_radio(page, "-->")).to_be_enabled()
+        _button(page, "-->").click()
+
+        _submit(page, "think", "Alice --> Alice: think")
+
+
+class TestEditMessageArrow:
     def test_preselects_each_managed_arrow(self, app_url, page):
-        _load(page, ARROWS_PUML)
-        select = page.locator("#participant-message-arrow-select")
+        _load(page, ARROWS_PUML, "selfie")
         for text, arrow in [
             ("fwd", "->"),
             ("dash", "-->"),
@@ -118,44 +188,40 @@ class TestEditMessageArrowSelector:
             ("dboth", "<-->"),
         ]:
             _open_edit(page, text)
-            expect(select).to_have_value(arrow)
-            # "Keep current" is only offered for an Other_Arrow.
-            assert _option(page, "").evaluate("o => o.hidden") is True
+            assert _selected(page) == arrow
+            expect(_button(page, arrow)).to_have_class(re.compile(r"\bactive\b"))
+            expect(_other_button(page)).to_be_hidden()
             _close_modal(page)
 
-    def test_other_arrow_shows_keep_current_and_keeps_arrow(self, app_url, page):
-        _load(page, ARROWS_PUML)
+    def test_other_arrow_gets_its_own_button_and_is_kept(self, app_url, page):
+        _load(page, ARROWS_PUML, "selfie")
         _open_edit(page, "circ")
-        expect(page.locator("#participant-message-arrow-select")).to_have_value("")
-        assert _option(page, "").evaluate("o => o.hidden") is False
 
-        page.fill("#participant-message-text", "circle")
-        page.click("#submit-participant-message")
-        page.wait_for_function("editor.session.getValue().includes(': circle')")
-        assert "Alice ->o Bob: circle" in _lines(page)
+        expect(_other_button(page)).to_be_visible()
+        expect(_other_button(page)).to_have_text("->o")
+        assert _selected(page) == ""
 
-    def test_self_message_disables_bidirectional_options(self, app_url, page):
-        _load(page, ARROWS_PUML)
+        _submit(page, "circle", "Alice ->o Bob: circle")
+
+    def test_self_message_disables_bidirectional(self, app_url, page):
+        _load(page, ARROWS_PUML, "selfie")
         _open_edit(page, "selfie")
-        expect(page.locator("#participant-message-arrow-select")).to_have_value("->")
-        expect(_option(page, "<->")).to_be_disabled()
-        expect(_option(page, "<-->")).to_be_disabled()
-        expect(_option(page, "-->")).to_be_enabled()
+        assert _selected(page) == "->"
+        expect(_radio(page, "<->")).to_be_disabled()
+        expect(_radio(page, "<-->")).to_be_disabled()
+        expect(_radio(page, "-->")).to_be_enabled()
         _close_modal(page)
 
-        # The modal is reused: a non-self message re-enables them.
+        # The modal is reused: a non-self message enables them again.
         _open_edit(page, "fwd")
-        expect(_option(page, "<->")).to_be_enabled()
-        expect(_option(page, "<-->")).to_be_enabled()
+        expect(_radio(page, "<->")).to_be_enabled()
+        expect(_radio(page, "<-->")).to_be_enabled()
 
     def test_changing_selection_rewrites_the_arrow(self, app_url, page):
-        _load(page, ARROWS_PUML)
+        _load(page, ARROWS_PUML, "selfie")
         _open_edit(page, "fwd")
-        page.select_option("#participant-message-arrow-select", "<-->")
-        page.click("#submit-participant-message")
-        page.wait_for_function(
-            "editor.session.getValue().includes('Alice <--> Bob: fwd')"
-        )
+        _button(page, "<-->").click()
+        _submit(page, "fwd", "Alice <--> Bob: fwd")
         lines = _lines(page)
         assert lines[3] == "Alice <--> Bob: fwd"
         # The other lines are untouched.
@@ -165,9 +231,5 @@ class TestEditMessageArrowSelector:
         # And back again, bidirectional to forward.
         expect(page.locator("#colb svg")).to_contain_text("fwd")
         _open_edit(page, "both")
-        page.select_option("#participant-message-arrow-select", "->")
-        page.click("#submit-participant-message")
-        page.wait_for_function(
-            "editor.session.getValue().includes('Bob -> Alice: both')"
-        )
-        assert _lines(page)[5] == "Bob -> Alice: both"
+        _button(page, "->").click()
+        _submit(page, "both", "Bob -> Alice: both")

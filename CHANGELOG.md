@@ -13,10 +13,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Updated the sequence-diagram demo
 - Fixed adding a sequence-diagram message or note below the last message of a group: it was placed after the group instead of inside it. Clicking inside a group's box now always adds inside the group (and in the branch you clicked, around `else` lines), and clicking above a group adds before it.
 - Redesigned the Help (`?`) modal. It now opens on a Getting started tab that walks through building an activity diagram and a sequence diagram, each with an animation and numbered steps beside it. The usage tips moved to a Mouse & keyboard tab, grouped by editing, moving around, code and diagram, and sharing. The documentation links and support contacts moved to a Docs & support tab, which also links to the list of supported features.
-- Sequence diagrams: the lifeline menu can add solid (`<->`) and dashed (`<-->`) bidirectional messages, and Edit Message has a "Message arrow" dropdown to switch a message between forward and bidirectional arrows, keeping its color and text.
+- Sequence diagrams: add and edit solid (`<->`) and dashed (`<-->`) bidirectional messages. The message dialog picks the arrow with picture buttons, so Add Message no longer needs a separate arrow menu.
 
 ### Internal
 
+- Add and Edit Message share one dialog setup (`openMessageDialog`); the arrow submenu and the dashed/bidirectional ghost previews were removed.
 - Added opt-in, anonymous visit counting (`shared/visits.py`), off unless configured.
 
 - Element classifiers compare style and font-weight values with the new `style_has`/`styleHas` and `is_bold`/`isBold` (`shared/svg_style.py`, `static/svg-style.js`) instead of strings.

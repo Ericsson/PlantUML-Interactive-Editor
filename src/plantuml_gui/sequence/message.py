@@ -36,8 +36,8 @@ from .util import (
     unescape_multiline_text,
 )
 
-# Arrows the Edit Message modal's arrow selector can read and write. Any other
-# arrow (``->x``, ``->>``, ``<-``, ...) is an Other_Arrow, kept as "Keep current".
+# Arrows the message dialog's arrow buttons can read and write. Any other
+# arrow (``->x``, ``->>``, ``<-``, ...) is an Other_Arrow, kept as it is.
 MANAGED_ARROWS: tuple[str, ...] = ("->", "-->", "<->", "<-->")
 # Managed arrows with a head at both ends; not allowed on a self-message.
 BIDIRECTIONAL_ARROWS: frozenset[str] = frozenset({"<->", "<-->"})
@@ -70,6 +70,9 @@ def add_message(
 ):
     """Add a message between two participants at the correct y-position.
 
+    ``arrow_type`` is one of ``MANAGED_ARROWS``. Any other value, or a
+    bidirectional arrow on a self-message, falls back to ``->``.
+
     ``color`` (optional, palette value; ``None``/``""``/``"none"`` for the
     default) colors the whole message."""
     first_x, first_y = firstcoordinates
@@ -78,6 +81,11 @@ def add_message(
     diagram = Diagram.from_svg(svg, puml)
     sender = _find_closest_participant(diagram.participants, first_x)
     reciever = _find_closest_participant(diagram.participants, second_x)
+    is_self = sender is reciever
+    if arrow_type not in MANAGED_ARROWS or (
+        is_self and arrow_type in BIDIRECTIONAL_ARROWS
+    ):
+        arrow_type = "->"
 
     lines = puml.splitlines()
     insert_at = find_insertion_index(diagram.messages, svg, puml, first_y)
@@ -231,22 +239,39 @@ def _message_arrow_span(prefix: str) -> tuple[int, int] | None:
     return start, end
 
 
-def _managed_arrow_from_line(line: str) -> str:
-    """Return a message line's arrow, color stripped, if it is a managed one.
+def _arrow_from_line(line: str) -> str:
+    """Return a message line's whole arrow with its color stripped.
 
     Reads the arrow from the pre-``": "`` prefix like ``_arrow_color_from_line``
     does, including any ``x``/``o`` decoration (see ``_message_arrow_span``).
-    Returns ``""`` when the line has no arrow or its arrow isn't in
-    ``MANAGED_ARROWS`` (e.g. ``->x``), which the Edit Message modal shows as
-    "Keep current".
+    Returns ``""`` when the line has no arrow.
     """
     colon_pos = line.find(": ")
     prefix = line[:colon_pos] if colon_pos != -1 else line
     span = _message_arrow_span(prefix)
     if not span:
         return ""
-    arrow = _strip_color(prefix[span[0] : span[1]])
+    return _strip_color(prefix[span[0] : span[1]])
+
+
+def _managed_arrow_from_line(line: str) -> str:
+    """Return a message line's arrow, color stripped, if it is a managed one.
+
+    Returns ``""`` when the line has no arrow or its arrow isn't in
+    ``MANAGED_ARROWS`` (e.g. ``->x``).
+    """
+    arrow = _arrow_from_line(line)
     return arrow if arrow in MANAGED_ARROWS else ""
+
+
+def _other_arrow_from_line(line: str) -> str:
+    """Return a message line's arrow, color stripped, if it is NOT managed.
+
+    This is the Other_Arrow the message dialog shows on its extra "keep"
+    button (e.g. ``->o``). Returns ``""`` for a managed arrow or no arrow.
+    """
+    arrow = _arrow_from_line(line)
+    return "" if arrow in MANAGED_ARROWS else arrow
 
 
 def _set_arrow(prefix: str, arrow: str, color: str) -> str:
@@ -367,21 +392,24 @@ def get_message_color(puml: str, svg: str, svgelement: str) -> str:
 
 
 class MessageLabel(NamedTuple):
-    """What the Edit Message modal shows for the clicked message.
+    """What the message dialog shows for the clicked message.
 
     ``arrow`` is the message's managed arrow without its color, or ``""`` for
-    an Other_Arrow ("Keep current"). ``is_self`` is True for a self-message,
-    on which the bidirectional arrows are disabled.
+    an Other_Arrow. ``other_arrow`` is that Other_Arrow without its color
+    (e.g. ``->o``), or ``""`` when the arrow is managed; the dialog shows it
+    on an extra button that keeps the arrow. ``is_self`` is True for a
+    self-message, on which the bidirectional arrows are disabled.
     """
 
     text: str
     color: str
     arrow: str
     is_self: bool
+    other_arrow: str = ""
 
 
 def get_message_label(puml: str, svg: str, svgelement: str) -> MessageLabel:
-    """Return the clicked message's text, color, arrow and self flag.
+    """Return the clicked message's text, color, arrows and self flag.
 
     Resolves the message once (parsing the SVG a single time) and derives all
     fields, so the /getMessageText route avoids a redundant parse. Returns
@@ -397,6 +425,7 @@ def get_message_label(puml: str, svg: str, svgelement: str) -> MessageLabel:
         color=_arrow_color_from_line(line),
         arrow=_managed_arrow_from_line(line),
         is_self=message.from_participant.name == message.to_participant.name,
+        other_arrow=_other_arrow_from_line(line),
     )
 
 

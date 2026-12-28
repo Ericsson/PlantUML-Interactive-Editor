@@ -181,6 +181,7 @@ def getmessagetext():
             "color": label.color,
             "arrow": label.arrow,
             "isSelf": label.is_self,
+            "otherArrow": label.other_arrow,
         }
     )
 
