@@ -44,6 +44,13 @@ class TestFindArrow:
             ("A <-[#blue]- B", "<-[#blue]-"),
             ("A -x B", "-x"),
             ("A -o B", "-o"),
+            ("A -\\\\ B", "-\\\\"),
+            ("A -/ B", "-/"),
+            ("A -// B", "-//"),
+            ("A //-- B", "//--"),
+            ("A \\\\- B", "\\\\-"),
+            ("A -[#red]/ B", "-[#red]/"),
+            ("A -//o B", "-//o"),
             ("Web-Server -> Db", "->"),
             ("a<b", "<"),
             ("-<-", "<-"),
@@ -57,7 +64,8 @@ class TestFindArrow:
         assert start == head.index(arrow)
 
     @pytest.mark.parametrize(
-        "head", ["Web-Server", "A B", "-", "---", "", "-[#red", "-[#a[#b]>"]
+        "head",
+        ["Web-Server", "A B", "-", "---", "", "-[#red", "-[#a[#b]>", "A/B", "a/b\\c"],
     )
     def test_does_not_find_a_non_arrow(self, head):
         assert find_arrow(head) is None
@@ -70,6 +78,8 @@ class TestFindArrow:
             "-[#" * 20000,
             "<-[#" * 20000,
             "-[#" * 20000 + "-",
+            "-[#]" * 20000,
+            "/-" * 20000 + "x",
         ],
         ids=[
             "dashes",
@@ -77,6 +87,8 @@ class TestFindArrow:
             "dash-color",
             "reverse-dash-color",
             "dash-color-tail",
+            "dash-closed-color",
+            "half-heads",
         ],
     )
     def test_hostile_input_is_searched_in_linear_time(self, hostile):

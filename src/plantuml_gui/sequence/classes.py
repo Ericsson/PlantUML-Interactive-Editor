@@ -28,7 +28,7 @@ from typing import Dict, Iterator, List, Optional
 
 from pyquery import PyQuery as Pq  # pragma: no cover
 
-from ..shared.svg_style import is_bold, style_has
+from ..shared.svg_style import is_bold
 
 # Style PlantUML gives participant header rects. Used to distinguish them from
 # other rects in the SVG (e.g. activation bars, which use stroke-width:1.0).
@@ -53,6 +53,31 @@ _REVERSE_ARROW_RE = re.compile(
 # What must follow a run of dashes for the run to be an arrow: an optional
 # color token (with more dashes after it) and then a head.
 _ARROW_HEAD_RE = re.compile(r"(?:\[#[^\[\]]*\][-\\/]*)?(?:>{1,2}|[xo])")
+# A color token inside a half arrow (``-[#red]/``), with the dashes after it.
+_COLOR_TOKEN_RE = re.compile(r"\[#[^\[\]]*\][-\\/]*")
+_HALF_HEADS = "\\/"
+
+
+def _is_half_arrow(arrow: str) -> bool:
+    """Whether a run of arrow characters is a half arrow (``-\\\\``, ``//-``).
+
+    PlantUML draws one half of the head for ``\\`` or ``/`` at either end. A
+    real dash is required, so a ``/`` in a name such as ``A/B`` isn't one.
+    """
+    bare = re.sub(r"\[#[^\[\]]*\]", "", arrow)
+    return "-" in bare and (bare[0] in _HALF_HEADS or bare[-1] in _HALF_HEADS)
+
+
+def _half_arrow_end(text: str, run_start: int, pos: int) -> int | None:
+    """End of a half arrow whose dash run spans ``text[run_start:pos]``, if any.
+
+    The run may be followed by a color token and more dashes (``-[#red]/``).
+    """
+    end = pos
+    color = _COLOR_TOKEN_RE.match(text, pos)
+    if color:
+        end = color.end()
+    return end if _is_half_arrow(text[run_start:end]) else None
 
 
 def find_arrow(text: str) -> tuple[int, int] | None:
@@ -64,7 +89,8 @@ def find_arrow(text: str) -> tuple[int, int] | None:
     dash of a headless run, which is quadratic unless the pattern is anchored
     to the start of the run, and CodeQL (``py/polynomial-redos``) reports it
     even when it is. Each character is visited once, so hostile input such as
-    thousands of dashes stays linear.
+    thousands of dashes stays linear. A run with no head is still an arrow when
+    it is a half arrow (see :func:`_is_half_arrow`).
     """
     run_start = None
     for pos, char in enumerate(text):
@@ -76,11 +102,16 @@ def find_arrow(text: str) -> tuple[int, int] | None:
             head = _ARROW_HEAD_RE.match(text, pos)
             if head:
                 return run_start, head.end()
+            half_end = _half_arrow_end(text, run_start, pos)
+            if half_end is not None:
+                return run_start, half_end
             run_start = None
         if char == "<":
             reverse = _REVERSE_ARROW_RE.match(text, pos)
             if reverse:
                 return reverse.span()
+    if run_start is not None and _is_half_arrow(text[run_start:]):
+        return run_start, len(text)
     return None
 
 
@@ -354,13 +385,20 @@ class Participant:
         return cls(name, cx, cy, x, width)
 
 
-def _is_lost_cross_stroke(element: Pq) -> bool:
-    """Whether an SVG element is one stroke of a lost message's ``x`` head.
+def _is_head_stroke(element: Pq) -> bool:
+    """Whether an SVG element is one stroke of an arrowhead drawn as lines.
 
-    PlantUML draws the ``x`` of ``->x``, ``x<-`` and ``<->x`` as two lines of
-    stroke-width 2, where message lines are width 1 and lifelines 0.5.
+    PlantUML draws some heads as short diagonal lines instead of a polygon:
+    the ``x`` of ``->x`` (two width-2 strokes), the open head of ``->>`` and
+    ``<<-`` (two width-1 strokes) and the half head of ``-\\\\`` (one stroke).
+    Message lines are horizontal and a self-message's loop also has a vertical
+    line, so a line that is neither is a head stroke.
     """
-    return element[0].tag == "line" and style_has(element.attr("style"), stroke_width=2)
+    if element[0].tag != "line":
+        return False
+    return element.attr("x1") != element.attr("x2") and element.attr(
+        "y1"
+    ) != element.attr("y2")
 
 
 def is_message_text(element: Pq) -> bool:
@@ -376,73 +414,74 @@ def is_message_text(element: Pq) -> bool:
     )
 
 
-# Shape sequences PlantUML draws for one message, ignoring the strokes of any
-# ``x`` head. Tried in order, so a longer sequence wins over a shorter one it
-# starts with.
+# Shape sequences PlantUML draws for one message, ignoring any arrowhead drawn
+# as lines (see :func:`_is_head_stroke`). Tried in order, so a longer sequence
+# wins over a shorter one it starts with. The "line_head" kinds are messages
+# whose head is only lines: ``->x``, ``->>``, ``<<-``, ``-\\\\`` and the like.
 _MESSAGE_PATTERNS = (
     ("bidirectional", ("polygon", "polygon", "line", "text")),
     ("self", ("line", "line", "line", "polygon", "text")),
-    ("lost_self", ("line", "line", "line", "text")),
+    ("line_head_self", ("line", "line", "line", "text")),
     ("normal", ("polygon", "line", "text")),
-    ("lost", ("line", "text")),
+    ("line_head", ("line", "text")),
 )
-_LOST_KINDS = frozenset({"lost", "lost_self"})
+_LINE_HEAD_KINDS = frozenset({"line_head", "line_head_self"})
 _LONGEST_PATTERN = max(len(tags) for _, tags in _MESSAGE_PATTERNS)
-# How far (in px) the centre of an ``x`` head may be from its message line.
-_CROSS_TOLERANCE = 10.0
+# How far (in px) the centre of a line-drawn head may be from its message line.
+_HEAD_TOLERANCE = 10.0
 
 
 @dataclass
 class MessageShapes:
     """The SVG elements PlantUML drew for one message.
 
-    ``shapes`` matches the message's pattern; ``crosses`` holds the strokes of
-    any ``x`` head, which sit among the shapes. ``end`` is the position just
-    past the message in the element list it was read from.
+    ``shapes`` matches the message's pattern; ``head_strokes`` holds the lines
+    of any arrowhead drawn as lines, which sit among the shapes. ``end`` is the
+    position just past the message in the element list it was read from.
     """
 
     kind: str
     shapes: List[Pq]
-    crosses: List[Pq]
+    head_strokes: List[Pq]
     end: int
 
     @property
     def members(self) -> List[Pq]:
-        return self.shapes + self.crosses
+        return self.shapes + self.head_strokes
 
 
-def _cross_center_y(crosses: List[Pq]) -> float:
-    ys = [float(c.attr(a)) for c in crosses for a in ("y1", "y2")]
-    return sum(ys) / len(ys)
+def _strokes_center(strokes: List[Pq], axis: str) -> float:
+    values = [float(s.attr(f"{axis}{n}")) for s in strokes for n in (1, 2)]
+    return sum(values) / len(values)
 
 
-def _is_lost_message(kind: str, shapes: List[Pq], crosses: List[Pq]) -> bool:
-    """Whether a ``lost``/``lost_self`` match really is a lost message.
+def _is_line_head_message(kind: str, shapes: List[Pq], strokes: List[Pq]) -> bool:
+    """Whether a ``line_head``/``line_head_self`` match really is a message.
 
     Without an arrowhead polygon these patterns are just lines and text, so
-    they also require an ``x`` head drawn on the message line and message text.
-    This keeps a destroy marker (also two width-2 lines) or a divider from
-    being read as a message.
+    they also require head strokes drawn on the message line and message text.
+    This keeps a destroy marker (two diagonal lines) or a divider from being
+    read as a message.
     """
-    if not crosses or not is_message_text(shapes[-1]):
+    if not strokes or not is_message_text(shapes[-1]):
         return False
-    if kind == "lost":
+    if kind == "line_head":
         line_y = float(shapes[0].attr("y1"))
     else:
-        # A self-message's x head sits on the loop's lower, returning line.
+        # A self-message's head sits on the loop's lower, returning line.
         line_y = float(shapes[2].attr("y1"))
-    return abs(_cross_center_y(crosses) - line_y) <= _CROSS_TOLERANCE
+    return abs(_strokes_center(strokes, "y") - line_y) <= _HEAD_TOLERANCE
 
 
 def _match_message(elements: List[Pq], start: int) -> Optional[MessageShapes]:
     """Match a message drawn from ``elements[start]``, or return ``None``."""
     positioned: List[tuple[int, Pq]] = []
-    cross_positions: List[tuple[int, Pq]] = []
+    stroke_positions: List[tuple[int, Pq]] = []
     pos = start
     while pos < len(elements) and len(positioned) < _LONGEST_PATTERN:
         element = elements[pos]
-        if _is_lost_cross_stroke(element):
-            cross_positions.append((pos, element))
+        if _is_head_stroke(element):
+            stroke_positions.append((pos, element))
         else:
             positioned.append((pos, element))
         pos += 1
@@ -453,10 +492,12 @@ def _match_message(elements: List[Pq], start: int) -> Optional[MessageShapes]:
             continue
         end = positioned[len(pattern) - 1][0] + 1
         shapes = [element for _, element in positioned[: len(pattern)]]
-        crosses = [element for p, element in cross_positions if p < end]
-        if kind in _LOST_KINDS and not _is_lost_message(kind, shapes, crosses):
+        strokes = [element for p, element in stroke_positions if p < end]
+        if kind in _LINE_HEAD_KINDS and not _is_line_head_message(
+            kind, shapes, strokes
+        ):
             continue
-        return MessageShapes(kind, shapes, crosses, end)
+        return MessageShapes(kind, shapes, strokes, end)
     return None
 
 
@@ -564,23 +605,23 @@ class Message:
         )
 
     @classmethod
-    def from_lost_svg(
+    def from_line_head_svg(
         cls,
         line: Pq,
         text: Pq,
-        crosses: List[Pq],
+        head_strokes: List[Pq],
         participants: List["Participant"],
     ):
-        """for lost messages drawn without an arrowhead (``->x``, ``x<->x``)
+        """for messages whose head is drawn as lines (``->x``, ``->>``, ``-\\\\``)
 
-        The ``x`` marks the receiving end, so the sender is at the line end
-        furthest from it.
+        The head marks the receiving end, so the sender is at the line end
+        furthest from it. With a head at both ends (``<<->>``) the two ends are
+        equally far and the line's first point is taken as the sender.
         """
-        xs = [float(c.attr(a)) for c in crosses for a in ("x1", "x2")]
-        cross_x = sum(xs) / len(xs)
+        head_x = _strokes_center(head_strokes, "x")
         x1 = float(line.attr("x1"))
         x2 = float(line.attr("x2"))
-        start_x, to_x = (x1, x2) if abs(x1 - cross_x) > abs(x2 - cross_x) else (x2, x1)
+        start_x, to_x = (x1, x2) if abs(x1 - head_x) >= abs(x2 - head_x) else (x2, x1)
 
         return cls(
             from_participant=_participant_at(participants, start_x),
@@ -604,10 +645,11 @@ class Message:
         if shapes.kind == "normal":
             polygon, line, text = parts
             return cls.from_normal_svg(polygon, line, text, participants)
-        if shapes.kind == "lost":
+        if shapes.kind == "line_head":
             line, text = parts
-            return cls.from_lost_svg(line, text, shapes.crosses, participants)
-        # lost_self: the loop's first line starts at the sender, like from_self_svg.
+            return cls.from_line_head_svg(line, text, shapes.head_strokes, participants)
+        # line_head_self: the loop's first line starts at the sender, like
+        # from_self_svg.
         start = _participant_at(participants, float(parts[0].attr("x1")))
         return cls(start, start, parts[-1].text(), float(parts[0].attr("y1")))
 
