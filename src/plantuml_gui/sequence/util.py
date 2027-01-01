@@ -178,6 +178,8 @@ def note_line_keyword(stripped_line: str) -> Optional[str]:
     stays correct as new placement forms or the future color-editing
     feature are added.
     """
+    if stripped_line.startswith("&"):
+        stripped_line = stripped_line[1:].lstrip()
     for keyword in NOTE_KEYWORDS:
         if not stripped_line.startswith(keyword):
             continue
