@@ -203,10 +203,13 @@ def is_message_line(line: str) -> bool:
     otherwise match as a bare ``<``; and notes/labels that carry their arrow
     only after the colon.
     """
-    colon_pos = line.find(":")
+    stripped = line.strip()
+    if stripped.startswith("&"):
+        stripped = stripped[1:].lstrip()
+    colon_pos = stripped.find(":")
     if colon_pos == -1:
         return False
-    head = line[:colon_pos]
+    head = stripped[:colon_pos]
     span = find_arrow(head)
     return span is not None and "-" in head[span[0] : span[1]]
 

@@ -96,6 +96,7 @@ class TestNoteLineKeyword:
 
         assert note_line_keyword("note left : text") == "note"
         assert note_line_keyword("hnote right : text") == "hnote"
+        assert note_line_keyword("&note left of Alice : text") == "note"
 
     def test_non_note_line_returns_none(self):
         from plantuml_gui.sequence.util import note_line_keyword
