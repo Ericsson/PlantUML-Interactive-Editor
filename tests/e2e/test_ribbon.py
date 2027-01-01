@@ -256,6 +256,64 @@ def test_code_toolbar_download_button(app_url, page):
     assert "toolbar-btn" in btn.get_attribute("class")
 
 
+def test_save_downloads_file_without_save_picker(app_url, page):
+    """Without the Save As dialog, Save downloads the editor content."""
+    page.evaluate("() => { window.showSaveFilePicker = undefined; }")
+    page.evaluate("() => editor.session.setValue('Alice -> Bob')")
+
+    with page.expect_download() as download_info:
+        page.locator(".code-toolbar #save").click()
+
+    download = download_info.value
+    assert download.suggested_filename == "untitled.puml"
+    with open(download.path()) as f:
+        assert f.read() == "Alice -> Bob"
+
+
+def test_save_ignores_cancelled_save_picker(app_url, page):
+    """Cancelling the Save As dialog does not raise an error on the page."""
+    page.evaluate("""() => {
+        window.errors = [];
+        window.addEventListener("unhandledrejection", (event) => {
+            window.errors.push(event.reason.name);
+        });
+        window.showSaveFilePicker = async () => {
+            window.pickerCalled = true;
+            throw new DOMException("User cancelled", "AbortError");
+        };
+    }""")
+
+    page.locator(".code-toolbar #save").click()
+    page.wait_for_function("() => window.pickerCalled")
+    page.wait_for_timeout(300)
+
+    assert page.evaluate("() => window.errors") == []
+
+
+def test_save_writes_file_with_save_picker(app_url, page):
+    """With the Save As dialog, Save writes the editor content to the chosen file."""
+    page.evaluate("""() => {
+        window.saved = {};
+        window.showSaveFilePicker = async (options) => {
+            window.saved.name = options.suggestedName;
+            return {
+                createWritable: async () => ({
+                    write: async (text) => { window.saved.text = text; },
+                    close: async () => { window.saved.closed = true; },
+                }),
+            };
+        };
+    }""")
+    page.evaluate("() => editor.session.setValue('Alice -> Bob')")
+
+    page.locator(".code-toolbar #save").click()
+    page.wait_for_function("() => window.saved.closed")
+
+    saved = page.evaluate("() => window.saved")
+    assert saved["name"] == "untitled.puml"
+    assert saved["text"] == "Alice -> Bob"
+
+
 def test_code_toolbar_import_button_loads_file(app_url, page):
     """Import button is visible left of the Download button and loads a file into the editor."""
     import_btn = page.locator(".code-toolbar #load")

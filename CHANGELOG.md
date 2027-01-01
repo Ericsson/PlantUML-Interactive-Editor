@@ -18,6 +18,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Internal
 
+- Added end-to-end tests for the Save button: download fallback, Save As dialog and cancelling the dialog (`tests/e2e/test_ribbon.py`).
+
 - Add and Edit Message share one dialog setup (`openMessageDialog`); the arrow submenu and the dashed/bidirectional ghost previews were removed.
 - Added opt-in, anonymous visit counting (`shared/visits.py`), off unless configured.
 
